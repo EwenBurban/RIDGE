@@ -3,3 +3,14 @@
 slurm_launch*/
 slurm*.out
 config/
+
+# --- Local data and outputs (not part of the distribution) ---
+RAiSD_*
+# example/: only the tracked input files are versioned
+example/*
+!example/contig_data.txt
+!example/list_gene_poelstra.txt
+!example/popfile.csv
+!example/test_dataset.vcf.tar.gz
+# Full-size reference runs (dev only)
+reference_runs/

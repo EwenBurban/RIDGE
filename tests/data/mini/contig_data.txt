@@ -1,0 +1,3 @@
+contig_name	contig_length	index
+scaffold_75	2845706	1
+scaffold_78	2510962	2
