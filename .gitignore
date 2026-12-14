@@ -14,3 +14,5 @@ example/*
 !example/test_dataset.vcf.tar.gz
 # Full-size reference runs (dev only)
 reference_runs/
+# Local image builds (see containers/README.md)
+containers/build/

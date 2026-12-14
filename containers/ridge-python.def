@@ -1,0 +1,45 @@
+Bootstrap: docker
+From: python:3.13.18-slim-trixie
+
+# Python tools of RIDGE: observed and simulated summary statistics
+# (vcf2abc.py, scrm_calc.py, submit_priorgen_*.py), coalescent simulator scrm, GNU parallel.
+
+%labels
+    org.opencontainers.image.title ridge-python
+    org.opencontainers.image.source https://github.com/EwenBurban/RIDGE
+    org.opencontainers.image.licenses GPL-3.0-or-later
+    org.opencontainers.image.version 1.1.0
+
+%environment
+    export LC_ALL=C.UTF-8
+    # Never load packages from the user's ~/.local (home is mounted in the container)
+    export PYTHONNOUSERSITE=1
+
+%post
+    set -eu
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update
+    apt-get install -y --no-install-recommends scrm parallel procps
+    rm -rf /var/lib/apt/lists/*
+
+    pip install --no-cache-dir \
+        numpy==2.5.5 \
+        pandas==3.1.2 \
+        scikit-allel==1.3.13 \
+        dask==2026.11.0
+
+    # Record every installed version inside the image
+    mkdir -p /opt/ridge
+    {
+        python3 -V
+        scrm --version 2>&1 | head -n 1
+        parallel --version | head -n 1
+        pip freeze
+    } > /opt/ridge/versions.txt
+
+%test
+    set -e
+    python3 -c "import allel, numpy, pandas"
+    scrm 4 1 -t 5 > /dev/null
+    parallel --version > /dev/null
+    cat /opt/ridge/versions.txt

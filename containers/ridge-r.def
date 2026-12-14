@@ -1,0 +1,38 @@
+Bootstrap: docker
+From: rocker/r-ver:4.6.2
+
+# R tools of RIDGE: random forests (abcrf), goodness of fit, prior suggestion and plots.
+
+%labels
+    org.opencontainers.image.title ridge-r
+    org.opencontainers.image.source https://github.com/EwenBurban/RIDGE
+    org.opencontainers.image.licenses GPL-3.0-or-later
+    org.opencontainers.image.version 1.1.0
+
+%environment
+    export LC_ALL=C.UTF-8
+    # Never load libraries or settings from the user's home (mounted in the container)
+    export R_LIBS_USER=/opt/ridge/no-user-library
+    export R_ENVIRON_USER=/opt/ridge/no-user-renviron
+    export R_PROFILE_USER=/opt/ridge/no-user-rprofile
+
+%post
+    set -eu
+    export DEBIAN_FRONTEND=noninteractive
+    # Dated snapshot of CRAN (binary packages): rebuilding the image gives the same versions
+    CRAN_SNAPSHOT=2026-12-10
+    . /etc/os-release
+    echo "options(repos = c(CRAN = 'https://p3m.dev/cran/__linux__/${VERSION_CODENAME}/${CRAN_SNAPSHOT}'))" \
+        >> "$(R RHOME)/etc/Rprofile.site"
+
+    install2.r --error --skipinstalled --ncpus -1 abcrf ggplot2 ggpubr FactoMineR factoextra
+    rm -rf /tmp/downloaded_packages
+
+    mkdir -p /opt/ridge
+    Rscript -e 'cat(R.version.string, "\n"); ip <- installed.packages()[, c("Package", "Version")]; write.table(ip, row.names = FALSE, col.names = FALSE, quote = FALSE)' \
+        > /opt/ridge/versions.txt
+
+%test
+    set -e
+    Rscript -e 'for (p in c("abcrf", "ggplot2", "ggpubr", "FactoMineR", "factoextra")) library(p, character.only = TRUE)'
+    head -n 1 /opt/ridge/versions.txt

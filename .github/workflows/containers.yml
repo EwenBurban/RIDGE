@@ -1,0 +1,94 @@
+# Build the RIDGE Apptainer images and publish them, so that users only download them.
+#
+# - Pull request touching containers/: build and test only.
+# - Tag vX.Y.Z: build, push to oras://ghcr.io/<owner>/<image>:X.Y.Z and attach
+#   the .sif files and their sha256 to the GitHub release.
+# - Manual run (Actions tab): build and push with the tag given as input.
+name: Containers
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "containers/*.def"
+      - ".github/workflows/containers.yml"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Image tag to push, e.g. 1.1.0-dev"
+        required: true
+
+permissions:
+  contents: write  # attach the images to the release
+  packages: write  # push to ghcr.io
+
+env:
+  APPTAINER_VERSION: "1.6.0"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [ridge-python, ridge-r]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: eWaterCycle/setup-apptainer@v3
+        with:
+          apptainer-version: ${{ env.APPTAINER_VERSION }}
+
+      - name: Allow unprivileged user namespaces (needed by --fakeroot)
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+
+      - name: Choose the image tag
+        id: tag
+        run: |
+          case "$GITHUB_EVENT_NAME" in
+            push)              version="${GITHUB_REF_NAME#v}" ;;
+            workflow_dispatch) version="${{ inputs.version }}" ;;
+            *)                 version="pr-${{ github.event.number }}" ;;
+          esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+
+      - name: Build (runs the %test section)
+        run: apptainer build --fakeroot ${{ matrix.image }}.sif containers/${{ matrix.image }}.def
+
+      - name: Checksum
+        run: sha256sum ${{ matrix.image }}.sif | tee ${{ matrix.image }}.sif.sha256
+
+      - name: Push to ghcr.io
+        if: github.event_name != 'pull_request'
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | apptainer registry login \
+            --username "${{ github.actor }}" --password-stdin oras://ghcr.io
+          apptainer push ${{ matrix.image }}.sif \
+            "oras://ghcr.io/${{ steps.tag.outputs.owner }}/${{ matrix.image }}:${{ steps.tag.outputs.version }}"
+
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push'
+        with:
+          name: ${{ matrix.image }}
+          path: |
+            ${{ matrix.image }}.sif
+            ${{ matrix.image }}.sif.sha256
+          retention-days: 7
+
+  release:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v3
+        with:
+          draft: true
+          files: |
+            *.sif
+            *.sif.sha256

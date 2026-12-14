@@ -22,8 +22,8 @@ data = allel.read_vcf(data_file)
 gt = allel.GenotypeArray(data['calldata/GT'])
 popA_samples = popfile[nameA]
 popB_samples = popfile[nameB]
-popA_index=list(np.where(np.in1d(data['samples'],popA_samples)==True)[0])
-popB_index=list(np.where(np.in1d(data['samples'],popB_samples)==True)[0])
+popA_index=list(np.where(np.isin(data['samples'],popA_samples)==True)[0])
+popB_index=list(np.where(np.isin(data['samples'],popB_samples)==True)[0])
 acA = gt.count_alleles(subpop=popA_index)
 acB = gt.count_alleles(subpop=popB_index)
 
