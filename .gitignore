@@ -16,3 +16,5 @@ example/*
 reference_runs/
 # Local image builds (see containers/README.md)
 containers/build/
+# Development environment
+.venv/
