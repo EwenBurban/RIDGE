@@ -1,0 +1,123 @@
+$schema: "https://json-schema.org/draft/2020-12/schema"
+description: Configuration of a RIDGE analysis (config.yaml)
+type: object
+
+$defs:
+  # YAML reads 3e-9 as a string (no dot): accept numbers written either way
+  number_like:
+    anyOf:
+      - type: number
+      - type: string
+        pattern: '^[-+]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][-+]?[0-9]+)?$'
+  number_or_na:
+    anyOf:
+      - $ref: "#/$defs/number_like"
+      - type: string
+        enum: ["NA"]
+  file_name:
+    type: string
+    minLength: 1
+
+properties:
+  mode:
+    description: Part of the pipeline to run
+    type: string
+    enum: [scan, prior, test, all, all_no_vis]
+    default: all
+  work_dir:
+    description: "Work directory (default: the directory RIDGE is started in)"
+    type: string
+  containers:
+    description: Apptainer images (oras:// address or local .sif file)
+    type: object
+    properties:
+      python: {type: string}
+      r: {type: string}
+    additionalProperties: false
+
+  vcf_file:
+    description: VCF file (biallelic sites), name in the work directory or absolute path
+    $ref: "#/$defs/file_name"
+  contig_data:
+    description: Contig names, lengths and order
+    $ref: "#/$defs/file_name"
+  popfile:
+    description: Individuals of each population (csv)
+    $ref: "#/$defs/file_name"
+  rec_rate_map:
+    description: Recombination map, or NA when homo_rec is True
+    $ref: "#/$defs/file_name"
+    default: NA
+  nameA:
+    description: First population, as named in the popfile
+    type: string
+  nameB:
+    description: Second population, as named in the popfile
+    type: string
+  ploidy:
+    description: 1 for haploid, 2 for diploid data
+    type: integer
+    enum: [1, 2]
+  lightMode:
+    description: Faster but less precise analysis
+    type: boolean
+  nLoci:
+    description: Number of loci sampled for the global inference
+    type: integer
+  window_size:
+    description: Size of each locus, in bp
+    type: integer
+    minimum: 1
+  homo_rec:
+    description: Homogeneous recombination rate along the genome
+    type: boolean
+  homo_rec_rate:
+    description: Recombination rate per bp per generation (when homo_rec is True)
+    $ref: "#/$defs/number_or_na"
+    default: NA
+  mu:
+    description: Mutation rate per bp per generation
+    $ref: "#/$defs/number_like"
+  hetero_theta:
+    description: Use the observed diversity of each locus instead of mu
+    type: boolean
+    default: false
+
+  Nref:
+    description: Reference population size (individuals)
+    $ref: "#/$defs/number_like"
+  N_min:
+    $ref: "#/$defs/number_like"
+  N_max:
+    $ref: "#/$defs/number_like"
+  Tsplit_min:
+    description: Minimum split time, in generations
+    $ref: "#/$defs/number_like"
+  Tsplit_max:
+    description: Maximum split time, in generations
+    $ref: "#/$defs/number_like"
+  M_min:
+    description: Minimum migration rate (4.Nref.m)
+    $ref: "#/$defs/number_like"
+    default: 0.1
+  M_max:
+    description: Maximum migration rate (4.Nref.m)
+    $ref: "#/$defs/number_like"
+    default: 50
+  Pbarrier_max:
+    description: Maximum proportion of the genome under barrier
+    $ref: "#/$defs/number_like"
+    default: 0.2
+
+required:
+  - vcf_file
+  - contig_data
+  - popfile
+  - nameA
+  - nameB
+  - ploidy
+  - lightMode
+  - nLoci
+  - window_size
+  - homo_rec
+  - mu

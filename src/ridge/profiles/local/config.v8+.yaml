@@ -1,0 +1,8 @@
+# RIDGE profile for a single machine (workstation, or one node of a cluster).
+# `ridge run` adds the number of cores (--cores) and the Apptainer bind mounts.
+software-deployment-method: apptainer
+cores: all
+printshellcmds: true
+show-failed-logs: true
+rerun-incomplete: true
+latency-wait: 60

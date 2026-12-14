@@ -1,85 +1,181 @@
-# links to the codes
-binpath = config['binpath']
-core_path = binpath + '/core'
-# light or normal mode
-lightMode = config['lightMode']
+# RIDGE pipeline: detection of barriers to gene flow with ABC random forests.
+#
+# Snakemake >= 9. Every step runs in one of the two RIDGE Apptainer images
+# (--software-deployment-method apptainer). Users normally start it with
+# `ridge run`, which passes the config file, the mode, the profile and the
+# Apptainer bind mounts.
 
-# general property
-if lightMode==False:
-    nmultilocus = 250 # number of multilocus simulations per iteration (500)
-    nPosterior_locus = 1000
-    split_size=int(nmultilocus/4)
-    split_size_locus=int(nmultilocus/50)
-    nCPU_R = 8 # number of CPUs for the model comp for the model forest R functions (8)
-    ntree = 1000 # number of tree for the random forest (RF) model comparison (1000)
-    nIterations_model_comp = 40# number of subdirectories for the simulations used in the RF model comparison
-else:
-    nmultilocus = 250 # number of multilocus simulations per iteration (500)
-    nPosterior_locus = 1000
-    split_size=int(nmultilocus/4)
-    split_size_locus=int(nmultilocus/50)
-    nCPU_R = 8 # number of CPUs for the model comp for the model forest R functions (8)
-    ntree = 1000 # number of tree for the random forest (RF) model comparison (1000)
-    nIterations_model_comp = 10 # number of subdirectories for the simulations used in the RF model comparison
-ITERATIONS_MODEL_COMP = range(nIterations_model_comp)
-MODELS_COMP = ['SC_1M_1N', 'SC_1M_2N', 'SC_2M_1N', 'SC_2M_2N', 'AM_1M_1N', 'AM_1M_2N', 'AM_2M_1N', 'AM_2M_2N', 'IM_1M_1N', 'IM_1M_2N', 'IM_2M_1N', 'IM_2M_2N', 'SI_1N', 'SI_2N']
+import os
+import re
+
+from snakemake.logging import logger
+from snakemake.utils import min_version, validate
+
+min_version("9.0")
+
+RIDGE_VERSION = "1.1.0"
+
+########################## Configuration ##########################
+
+# Keys of the V1.0 config that are no longer used: kept for compatibility.
+DEPRECATED_KEYS = {
+    "config_yaml": "the prior bounds are now read from the config itself",
+    "container_path": "images are set by `ridge install` (key `containers`)",
+    "binpath": "the scripts are found next to this Snakefile",
+}
+deprecated_found = {key: why for key, why in DEPRECATED_KEYS.items() if key in config}
+for key in deprecated_found:
+    del config[key]
+
+validate(config, "schemas/config.schema.yaml", set_default=True)
+
+mode = config["mode"]
+# Prior bounds without default: needed by every mode except "scan"
+PRIOR_KEYS_REQUIRED = ["Nref", "N_min", "N_max", "Tsplit_min", "Tsplit_max"]
+if mode != "scan":
+    missing = [key for key in PRIOR_KEYS_REQUIRED if key not in config]
+    if missing:
+        raise ValueError(
+            f"Mode '{mode}' needs the prior bounds {', '.join(missing)} in the config. "
+            "Run the 'scan' mode first: it writes suggested values in prior_bound_suggestion.txt."
+        )
+
+# Images: published on ghcr.io, or local .sif files given by `ridge install`
+CONTAINERS = {
+    "python": f"oras://ghcr.io/ewenburban/ridge-python:{RIDGE_VERSION}",
+    "r": f"oras://ghcr.io/ewenburban/ridge-r:{RIDGE_VERSION}",
+}
+CONTAINERS.update(config.get("containers", {}))
+PYTHON_IMAGE = CONTAINERS["python"]
+R_IMAGE = CONTAINERS["r"]
+
+# Scripts of the RIDGE core (unchanged since V1.0, called with key=value arguments)
+core_path = os.path.join(workflow.basedir, "scripts")
+
+# Work directory: from the config (V1.0) or the Snakemake working directory
+timeStamp = os.path.abspath(config.get("work_dir", os.getcwd())).rstrip("/")
 
 
-# informations from the config.yaml file
+def in_work_dir(name):
+    """Input files are given by name, relative to the work directory, or by absolute path."""
+    return name if os.path.isabs(name) else os.path.join(timeStamp, name)
+
+
+########################## Parameters ##########################
+
+lightMode = config["lightMode"]
+nmultilocus = 250  # number of multilocus simulations per iteration
+nPosterior_locus = 1000
+split_size = int(nmultilocus / 4)
+split_size_locus = int(nmultilocus / 50)
+nCPU_R = 8  # CPUs for the random forests (abcrf)
+ntree = 1000  # number of trees of the random forests
+# number of subdirectories of simulations used by the random forest model comparison
+nIterations_model_comp = 10 if lightMode else 40
+MODELS_COMP = ['SC_1M_1N', 'SC_1M_2N', 'SC_2M_1N', 'SC_2M_2N', 'AM_1M_1N', 'AM_1M_2N', 'AM_2M_1N',
+               'AM_2M_2N', 'IM_1M_1N', 'IM_1M_2N', 'IM_2M_1N', 'IM_2M_2N', 'SI_1N', 'SI_2N']
+
 nameA = config['nameA']
 nameB = config['nameB']
-timeStamp = config['work_dir']
-Nref = config['Nref'] # Nref is the mid point of the prior
 window_size = config['window_size']
-config_yaml = timeStamp + '/'  +config['config_yaml']
-popfile= timeStamp + '/'  +  config['popfile']
-contig_file=timeStamp + '/' + config['contig_data']
-rec_rate_map=timeStamp + '/' + config['rec_rate_map']
-vcf_file=timeStamp + '/' + config['vcf_file']
-ploidy=config['ploidy']
-mu=config['mu']
-homo_rec=config['homo_rec']
-homo_rec_rate=config['homo_rec_rate']
-hetero_theta=config['hetero_theta']
-mode=config['mode']
-nLoci=config['nLoci']
-############# singularity parametrisaiton #########
-container_path =binpath + '/container' 
-Sc='singularity exec --bind {0},{1} {2}'.format(binpath,timeStamp,container_path)
-############### wildcards management ############## 
-# Prevent Snakemake to use regex behavior on wildcards
-wildcard_constraints:
-    timeStamp=timeStamp,
-    binpath=binpath,
-    model='|'.join(MODELS_COMP)
+popfile = in_work_dir(config['popfile'])
+contig_file = in_work_dir(config['contig_data'])
+rec_rate_map = in_work_dir(str(config['rec_rate_map']))
+vcf_file = in_work_dir(config['vcf_file'])
+ploidy = config['ploidy']
+mu = config['mu']
+Nref = config.get('Nref', 'NA')
+homo_rec = config['homo_rec']
+homo_rec_rate = config['homo_rec_rate']
+hetero_theta = config['hetero_theta']
+nLoci = config['nLoci']
+# Prior bounds, written in a small file read by submit_priorgen_newsim.py
+PRIOR_KEYS = ["ploidy", "Nref", "N_min", "N_max", "Tsplit_min", "Tsplit_max",
+              "M_min", "M_max", "Pbarrier_max"]
+prior_bounds_file = os.path.join(timeStamp, ".ridge", "prior_bounds.yaml")
 
-############## End of Pipeline & Targets ############
-if mode=='scan' : 
-    expected_output=['ABCstat_locus.txt','prior_bound_suggestion.txt']
-elif mode=='prior' :
-    expected_output=['ABCstat_global.txt','locus_datafile']
-elif mode=='test' : 
-    expected_output=['ABCstat_global.txt','ABCstat_locus.txt','gof_prior.txt','QC_plot/QC_prior_density.pdf','QC_plot/QC_prior_acp.pdf']
+############## End of pipeline & targets ############
+if mode == 'scan':
+    expected_output = ['ABCstat_locus.txt', 'prior_bound_suggestion.txt']
+elif mode == 'prior':
+    expected_output = ['ABCstat_global.txt', 'locus_datafile']
+elif mode == 'test':
+    expected_output = ['ABCstat_global.txt', 'ABCstat_locus.txt', 'gof_prior.txt',
+                       'QC_plot/QC_prior_density.pdf', 'QC_plot/QC_prior_acp.pdf']
     nIterations_model_comp = 1
-    ITERATIONS_MODEL_COMP = range(nIterations_model_comp)
-    nmultilocus = 10 
+    nmultilocus = 10
     nPosterior_locus = 100
-elif mode=='all_no_vis' : 
-    expected_output=['ABCstat_global.txt','ABCstat_locus.txt','gof_prior.txt',
-            'gof_posterior.txt','posterior.txt','model_weight.txt',
-            'Pbarrier.txt','barrier_proportion_and_ratio.txt']
-else :
-    expected_output=['ABCstat_global.txt','ABCstat_locus.txt','gof_prior.txt',
-            'gof_posterior.txt','posterior.txt','model_weight.txt','QC_plot/QC_prior_density.pdf','QC_plot/QC_prior_acp.pdf',
-            'Pbarrier.txt','barrier_proportion_and_ratio.txt','QC_plot/QC_posterior_density.pdf','QC_plot/QC_posterior_acp.pdf','visual_posterior.pdf','visual_model_weight.pdf']
+elif mode == 'all_no_vis':
+    expected_output = ['ABCstat_global.txt', 'ABCstat_locus.txt', 'gof_prior.txt',
+                       'gof_posterior.txt', 'posterior.txt', 'model_weight.txt',
+                       'Pbarrier.txt', 'barrier_proportion_and_ratio.txt']
+else:  # all
+    expected_output = ['ABCstat_global.txt', 'ABCstat_locus.txt', 'gof_prior.txt',
+                       'gof_posterior.txt', 'posterior.txt', 'model_weight.txt',
+                       'QC_plot/QC_prior_density.pdf', 'QC_plot/QC_prior_acp.pdf',
+                       'Pbarrier.txt', 'barrier_proportion_and_ratio.txt',
+                       'QC_plot/QC_posterior_density.pdf', 'QC_plot/QC_posterior_acp.pdf',
+                       'visual_posterior.pdf', 'visual_model_weight.pdf']
+ITERATIONS_MODEL_COMP = range(nIterations_model_comp)
 
-rule targets: # edit at the end 
+wildcard_constraints:
+    timeStamp=re.escape(timeStamp),
+    model='|'.join(MODELS_COMP),
+    i=r'\d+',
+
+localrules: all, write_prior_bounds, check_modelComp
+
+########################## Resources ##########################
+# Memory in MB. Values of the V1.0 cluster.json, multiplied by the attempt
+# number: a job killed for lack of memory is retried with more (--retries).
+# They can be changed per rule in the profile (set-resources).
+
+
+def mem_vcf(wildcards, input, attempt):
+    """Reading the VCF needs about 1.5 times its size: request 4 times."""
+    size_mb = os.path.getsize(input.vcf_file) / 1e6 if os.path.exists(input.vcf_file) else 0
+    if input.vcf_file.endswith((".gz", ".bgz")):
+        size_mb *= 15  # usual compression ratio of a VCF
+    return int(max(4000, 4 * size_mb) * attempt)
+
+
+def mem_per_thread(mb):
+    return lambda wildcards, threads, attempt: mb * threads * attempt
+
+
+def mem_fixed(mb):
+    return lambda wildcards, attempt: mb * attempt
+
+
+########################## Messages ##########################
+
+onstart:
+    for key, why in deprecated_found.items():
+        logger.warning(f"Config key '{key}' is no longer used and is ignored: {why}.")
+    logger.info(f"RIDGE {RIDGE_VERSION}, mode '{mode}', work directory {timeStamp}")
+
+onsuccess:
+    logger.info(f"RIDGE finished. Results are in {timeStamp}")
+
+onerror:
+    logger.error(f"RIDGE stopped on an error. The log of each step is in {timeStamp}/logs/")
+
+########################## Rules ##########################
+
+rule all:
     input:
-        outputs=expand('{timeStamp}/{expected_output}',timeStamp=timeStamp,expected_output=expected_output)
-    shell:
-            """
-            echo 'done'
-            """
+        expand('{timeStamp}/{expected_output}', timeStamp=timeStamp, expected_output=expected_output)
+
+rule write_prior_bounds:
+    output:
+        prior_bounds_file
+    params:
+        bounds={key: config[key] for key in PRIOR_KEYS if key in config}
+    run:
+        with open(output[0], "w") as handle:
+            for key, value in params.bounds.items():
+                handle.write(f"{key}: {value}\n")
+
 #### generate subsample #######
 
 rule generate_segmentation:
@@ -87,11 +183,16 @@ rule generate_segmentation:
         contig_file = contig_file
     output:
         bed_full_locus = '{timeStamp}/genome_segmentation.txt'
+    log:
+        '{timeStamp}/logs/generate_segmentation.log'
+    container: R_IMAGE
+    resources:
+        mem_mb=mem_fixed(5000)
     shell:
         """
-            {Sc}/R.sif Rscript {core_path}/generate_genome_segmentation.R contig_file={contig_file}\
-                    window_size={window_size} nLoci={nLoci}\
-                    output={output.bed_full_locus}
+        Rscript {core_path}/generate_genome_segmentation.R contig_file={contig_file}\
+                window_size={window_size} nLoci={nLoci}\
+                output={output.bed_full_locus} > {log} 2>&1
         """
 
 rule generate_locus_datafile:
@@ -102,41 +203,56 @@ rule generate_locus_datafile:
     output:
         datafile = '{timeStamp}/locus_datafile',
         bed_global='{timeStamp}/bed_global_dataset.txt'
+    log:
+        '{timeStamp}/logs/generate_locus_datafile.log'
+    container: R_IMAGE
+    resources:
+        mem_mb=mem_fixed(5000)
     shell:
         """
-            {Sc}/R.sif Rscript {core_path}/generate_locus_datafile.R \
-                    rho_map={rec_rate_map} homo_rec={homo_rec} homo_rec_rate={homo_rec_rate} contig_data={contig_file}\
-                    Nref={Nref} window_size={window_size} nameA={nameA} nameB={nameB} nLoci={nLoci}\
-                    popfile={popfile} output={output.datafile} ploidy={ploidy} output_bed={output.bed_global} \
-                    abc_data={input.abc_data} mu={mu} hetero_theta={hetero_theta}
+        Rscript {core_path}/generate_locus_datafile.R \
+                rho_map={rec_rate_map} homo_rec={homo_rec} homo_rec_rate={homo_rec_rate} contig_data={contig_file}\
+                Nref={Nref} window_size={window_size} nameA={nameA} nameB={nameB} nLoci={nLoci}\
+                popfile={popfile} output={output.datafile} ploidy={ploidy} output_bed={output.bed_global} \
+                abc_data={input.abc_data} mu={mu} hetero_theta={hetero_theta} > {log} 2>&1
         """
 
-rule generate_abc_stat_global: 
+rule generate_abc_stat_global:
     input:
         vcf_file = vcf_file,
         popfile = popfile,
         bed_global = '{timeStamp}/bed_global_dataset.txt'
     output:
         '{timeStamp}/ABCstat_global.txt'
+    log:
+        '{timeStamp}/logs/generate_abc_stat_global.log'
+    container: PYTHON_IMAGE
+    resources:
+        mem_mb=mem_vcf
     shell:
         """
-            {Sc}/scrm_py.sif python3 {core_path}/vcf2abc.py  data={input.vcf_file} bed_file={input.bed_global}\
-                    popfile={popfile} nameA={nameA} nameB={nameB} window_size={window_size}\
-                    locus_write="False" global_write="True" output_dir={timeStamp} ploidy={ploidy}
+        python3 {core_path}/vcf2abc.py  data={input.vcf_file} bed_file={input.bed_global}\
+                popfile={popfile} nameA={nameA} nameB={nameB} window_size={window_size}\
+                locus_write="False" global_write="True" output_dir={timeStamp} ploidy={ploidy} > {log} 2>&1
         """
 
-rule generate_abc_stat_locus: 
+rule generate_abc_stat_locus:
     input:
         vcf_file = vcf_file,
         popfile = popfile,
         bed_locus = '{timeStamp}/genome_segmentation.txt'
     output:
         '{timeStamp}/ABCstat_locus.txt'
+    log:
+        '{timeStamp}/logs/generate_abc_stat_locus.log'
+    container: PYTHON_IMAGE
+    resources:
+        mem_mb=mem_vcf
     shell:
         """
-            {Sc}/scrm_py.sif python3 {core_path}/vcf2abc.py  data={input.vcf_file} bed_file={input.bed_locus}\
-                    popfile={popfile} nameA={nameA} nameB={nameB} window_size={window_size}\
-                    locus_write="True" global_write="False" output_dir={timeStamp} ploidy={ploidy}
+        python3 {core_path}/vcf2abc.py  data={input.vcf_file} bed_file={input.bed_locus}\
+                popfile={popfile} nameA={nameA} nameB={nameB} window_size={window_size}\
+                locus_write="True" global_write="False" output_dir={timeStamp} ploidy={ploidy} > {log} 2>&1
         """
 
 rule generate_suggestion:
@@ -144,47 +260,52 @@ rule generate_suggestion:
         abc_locus='{timeStamp}/ABCstat_locus.txt'
     output:
         '{timeStamp}/prior_bound_suggestion.txt'
+    log:
+        '{timeStamp}/logs/generate_suggestion.log'
+    container: R_IMAGE
+    resources:
+        mem_mb=mem_fixed(5000)
     shell:
         """
-            {Sc}/R.sif Rscript {core_path}/make_prior_bound_suggestion.R data={input.abc_locus}\
-                    output={output} mu={mu} window_size={window_size} nameA={nameA} nameB={nameB}\
-                    popfile={popfile} ploidy={ploidy} hetero_theta={hetero_theta}
+        Rscript {core_path}/make_prior_bound_suggestion.R data={input.abc_locus}\
+                output={output} mu={mu} window_size={window_size} nameA={nameA} nameB={nameB}\
+                popfile={popfile} ploidy={ploidy} hetero_theta={hetero_theta} > {log} 2>&1
         """
 
 ############################ generating global data ############
 
 rule simulationsModelComp:
-    params:
-        nmultilocus={nmultilocus}
     input:
-        locus_datafile = "{timeStamp}/locus_datafile"
+        locus_datafile = "{timeStamp}/locus_datafile",
+        prior_bounds = prior_bounds_file
     output:
         "{timeStamp}/modelComp/{model}_{i}/priorfile.txt",
         "{timeStamp}/modelComp/{model}_{i}/ABCstat_global.txt",
+    log:
+        "{timeStamp}/logs/simulationsModelComp/{model}_{i}.log"
+    container: PYTHON_IMAGE
     threads: 4
     resources:
-        mem_mb=10000
+        mem_mb=mem_per_thread(2500)
     shell:
         """
+        exec > {log} 2>&1
         cd {timeStamp}/modelComp/{wildcards.model}_{wildcards.i}
-        {Sc}/python.sif python3 {core_path}/submit_priorgen_newsim.py model={wildcards.model} \
+        rm -f exec.sh sub_* tmp_exec.sh  # leftovers of an interrupted attempt
+        python3 {core_path}/submit_priorgen_newsim.py model={wildcards.model} \
             locus_datafile={input.locus_datafile} locus_write=False global_write=True \
-            config_yaml={config_yaml} binpath={core_path} nMultilocus={nmultilocus} 
+            config_yaml={input.prior_bounds} binpath={core_path} nMultilocus={nmultilocus}
         split -l {split_size} exec.sh sub_
         list=(sub_*)
         chmod a+x sub_*
         for ll in ${{list[@]}}; do echo ./$ll >> tmp_exec.sh; done
-        {Sc}/scrm_py.sif parallel -a tmp_exec.sh -j 4 --halt now,fail=1
+        parallel -a tmp_exec.sh -j {threads} --halt now,fail=1
         rm exec.sh sub_* tmp_exec.sh
         sed -i '2,${{/dataset/d}}' ABC*.txt
         """
 
 
-############################### Global Parameter estimation  #####  
-# First it list the X pertinent models written in models_filter files
-# For each model it will proceed to five round of estimation/posterior optimisation
-# At the end it will estimate the global parameters of each model and do the ponderated mean on all models values
-
+############################### Global parameter estimation  #####
 
 rule estimation_posterior_and_model_weight:
     input:
@@ -195,24 +316,36 @@ rule estimation_posterior_and_model_weight:
         "{timeStamp}/posterior.txt",
         "{timeStamp}/model_weight.txt",
         "{timeStamp}/sim_posterior/ABCstat_global.txt"
+    log:
+        "{timeStamp}/logs/estimation_posterior_and_model_weight.log"
+    container: R_IMAGE
+    threads: nCPU_R
+    resources:
+        mem_mb=mem_per_thread(30000)
     shell:
         """
-        {Sc}/R.sif Rscript {core_path}/estimate_posterior_and_mw.R  \
-                obs_dir={timeStamp} sim_dir={timeStamp}/modelComp ncores={nCPU_R} ntree={ntree} mode=single nPosterior={nPosterior_locus}
+        Rscript {core_path}/estimate_posterior_and_mw.R  \
+                obs_dir={timeStamp} sim_dir={timeStamp}/modelComp ncores={threads} ntree={ntree} mode=single nPosterior={nPosterior_locus} > {log} 2>&1
         """
+
 ### gof #####
 
 rule gof_prior:
-    input: 
+    input:
         obs= expand("{timeStamp}/ABCstat_global.txt",timeStamp=timeStamp),
         sim =expand("{timeStamp}/modelComp/{model}_{i}/ABCstat_global.txt",timeStamp=timeStamp,model=MODELS_COMP,i=ITERATIONS_MODEL_COMP),
     output:
-        expand("{timeStamp}/gof_prior.txt",timeStamp=timeStamp)
+        "{timeStamp}/gof_prior.txt"
+    log:
+        "{timeStamp}/logs/gof_prior.log"
+    container: R_IMAGE
+    resources:
+        mem_mb=mem_fixed(5000)
     shell:
         """
-        {Sc}/R.sif Rscript {core_path}/gof_estimate.R obs_dir={timeStamp} \
+        Rscript {core_path}/gof_estimate.R obs_dir={timeStamp} \
                 sim_dir={timeStamp}/modelComp mode=single output=gof_prior.txt \
-                nb_replicate={nPosterior_locus} type=prior
+                nb_replicate={nPosterior_locus} type=prior > {log} 2>&1
         """
 
 rule gof_posterior:
@@ -222,38 +355,53 @@ rule gof_posterior:
         sim="{timeStamp}/sim_posterior/ABCstat_global.txt"
     output:
         "{timeStamp}/gof_posterior.txt"
+    log:
+        "{timeStamp}/logs/gof_posterior.log"
+    container: R_IMAGE
+    resources:
+        mem_mb=mem_fixed(5000)
     shell:
         """
-        {Sc}/R.sif Rscript {core_path}/gof_estimate.R obs_dir={timeStamp} \
+        Rscript {core_path}/gof_estimate.R obs_dir={timeStamp} \
                 sim_dir={timeStamp}/sim_posterior mode=single \
-                output=gof_posterior.txt nb_replicate={nPosterior_locus} type=post
+                output=gof_posterior.txt nb_replicate={nPosterior_locus} type=post > {log} 2>&1
         """
+
 ########################### Generate locus data ####################
 
-rule simulation_locus: 
+rule simulation_locus:
     input:
         post = "{timeStamp}/posterior.txt",
-        locus_datafile = "{timeStamp}/locus_datafile"
+        locus_datafile = "{timeStamp}/locus_datafile",
+        prior_bounds = prior_bounds_file
     output:
         "{timeStamp}/sim_locus/ABCstat_locus.txt",
         "{timeStamp}/sim_locus/priorfile_locus.txt"
+    log:
+        "{timeStamp}/logs/simulation_locus.log"
+    container: PYTHON_IMAGE
     threads: 50
+    resources:
+        mem_mb=mem_per_thread(2500)
     shell:
         """
+        exec > {log} 2>&1
         mkdir -p {timeStamp}/sim_locus
         cd {timeStamp}/sim_locus
-        {Sc}/python.sif python3 {core_path}/submit_priorgen_locus.py  \
+        rm -f exec.sh sub_exec* tmp_exec.sh  # leftovers of an interrupted attempt
+        python3 {core_path}/submit_priorgen_locus.py  \
             locus_datafile={input.locus_datafile} \
-            config_yaml={config_yaml} binpath={core_path} nMultilocus=1000 priorfile={input.post} locus_write=True global_write=False Nref={Nref}
+            config_yaml={input.prior_bounds} binpath={core_path} nMultilocus=1000 priorfile={input.post} locus_write=True global_write=False Nref={Nref}
         split exec.sh -l{split_size_locus} sub_exec
         list_sub=(sub_exec*)
         for sub in ${{list_sub[@]}}; do echo sh $sub >> tmp_exec.sh; done
-        {Sc}/scrm_py.sif parallel -a tmp_exec.sh
+        parallel -a tmp_exec.sh -j {threads}
         rm tmp_exec.sh sub_exec* exec.sh
         sed -i '2,${{/dataset/d}}' ABCstat_locus.txt
         """
 
 ######################### Detect barrier locus ########################
+
 rule barrier_detection_current:
     input:
         "{timeStamp}/sim_locus/ABCstat_locus.txt",
@@ -262,17 +410,21 @@ rule barrier_detection_current:
     output:
         '{timeStamp}/Pbarrier.txt',
         '{timeStamp}/barrier_proportion_and_ratio.txt'
-    threads: 8
+    log:
+        "{timeStamp}/logs/barrier_detection_current.log"
+    container: R_IMAGE
+    threads: nCPU_R
+    resources:
+        mem_mb=mem_per_thread(30000)
     shell:
         """
-        {Sc}/R.sif Rscript {core_path}/barrier_detection.R  ncores=8\
+        Rscript {core_path}/barrier_detection.R  ncores={threads}\
                 ntree={ntree} obs_dir={timeStamp}/ \
                 sim_dir={wildcards.timeStamp}/sim_locus/ mode=normal \
-                posterior={timeStamp}/posterior.txt
+                posterior={timeStamp}/posterior.txt > {log} 2>&1
         """
 
-
-####################### QC_plot ############################
+####################### QC plots ############################
 
 rule QC_prior_sim:
     input:
@@ -281,12 +433,16 @@ rule QC_prior_sim:
     output:
         '{timeStamp}/QC_plot/QC_prior_density.pdf',
         '{timeStamp}/QC_plot/QC_prior_acp.pdf'
+    log:
+        "{timeStamp}/logs/QC_prior_sim.log"
+    container: R_IMAGE
+    resources:
+        mem_mb=mem_fixed(5000)
     shell:
         """
-        {Sc}/R_visual.sif Rscript {core_path}/QC_prior_sim.R\
-            dir={timeStamp} output_dir={timeStamp}/QC_plot
+        Rscript {core_path}/QC_prior_sim.R\
+            dir={timeStamp} output_dir={timeStamp}/QC_plot > {log} 2>&1
         """
-
 
 rule QC_posterior:
     input:
@@ -295,10 +451,15 @@ rule QC_posterior:
     output:
         '{timeStamp}/QC_plot/QC_posterior_density.pdf',
         '{timeStamp}/QC_plot/QC_posterior_acp.pdf'
+    log:
+        "{timeStamp}/logs/QC_posterior.log"
+    container: R_IMAGE
+    resources:
+        mem_mb=mem_fixed(5000)
     shell:
         """
-        {Sc}/R_visual.sif Rscript {core_path}/QC_posterior.R\
-            dir={timeStamp} output_dir={timeStamp}/QC_plot
+        Rscript {core_path}/QC_posterior.R\
+            dir={timeStamp} output_dir={timeStamp}/QC_plot > {log} 2>&1
         """
 
 rule plot_posterior:
@@ -306,10 +467,15 @@ rule plot_posterior:
         '{timeStamp}/posterior.txt'
     output:
         '{timeStamp}/visual_posterior.pdf'
+    log:
+        "{timeStamp}/logs/plot_posterior.log"
+    container: R_IMAGE
+    resources:
+        mem_mb=mem_fixed(5000)
     shell:
         """
-        {Sc}/R_visual.sif Rscript {core_path}/plot_posterior.R\
-            posterior={input} prior_dir={timeStamp}/modelComp output={output} Nref={Nref}
+        Rscript {core_path}/plot_posterior.R\
+            posterior={input} prior_dir={timeStamp}/modelComp output={output} Nref={Nref} > {log} 2>&1
         """
 
 rule plot_model_weight:
@@ -317,21 +483,29 @@ rule plot_model_weight:
         '{timeStamp}/model_weight.txt'
     output:
         '{timeStamp}/visual_model_weight.pdf'
+    log:
+        "{timeStamp}/logs/plot_model_weight.log"
+    container: R_IMAGE
+    resources:
+        mem_mb=mem_fixed(5000)
     shell:
         """
-        {Sc}/R_visual.sif Rscript {core_path}/plot_model_weight.R\
-            model_weight={input} prior_dir={timeStamp}/modelComp output={output} 
-         """
+        Rscript {core_path}/plot_model_weight.R\
+            model_weight={input} prior_dir={timeStamp}/modelComp output={output} > {log} 2>&1
+        """
+
 ###### checkpoints  ###############################
+
 rule check_modelComp:
     input:
         sim =expand("{timeStamp}/modelComp/{model}_{i}/ABCstat_global.txt",timeStamp=timeStamp,model=MODELS_COMP,i=ITERATIONS_MODEL_COMP)
     output:
-        check_token = temp(expand("{timeStamp}/check_modelComp_done.log",timeStamp=timeStamp))
+        check_token = temp("{timeStamp}/check_modelComp_done.log")
+    log:
+        "{timeStamp}/logs/check_modelComp.log"
+    container: R_IMAGE
     shell:
         """
-        {Sc}/R.sif Rscript {core_path}/check_modelComp.R dir={timeStamp}/modelComp
+        Rscript {core_path}/check_modelComp.R dir={timeStamp}/modelComp > {log} 2>&1
         touch {output.check_token}
         """
-
-
