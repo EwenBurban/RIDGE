@@ -123,7 +123,8 @@ wildcard_constraints:
     model='|'.join(MODELS_COMP),
     i=r'\d+',
 
-localrules: all, write_prior_bounds, check_modelComp
+# Steps run by the main process itself (no container, no SLURM job)
+localrules: all, write_prior_bounds
 
 ########################## Resources ##########################
 # Memory in MB. Values of the V1.0 cluster.json, multiplied by the attempt

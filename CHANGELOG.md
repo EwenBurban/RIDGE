@@ -20,5 +20,13 @@
 - CPUs and memory declared per step: the random forest steps get the 8 CPUs they use, GNU parallel uses the CPUs given to its step instead of the whole node, and memory requests grow with each retry.
 - An interrupted simulation step no longer leaves files that duplicate simulations when it is restarted.
 
+### SLURM
+- Jobs are submitted with the Snakemake SLURM executor plugin (`profiles/slurm`), instead of `--cluster "sbatch ..."` and `cluster.json` (removed).
+- Account and partitions are set once in a profile; the random forest steps can use another partition (`set-resources`).
+- CPUs are requested as `--cpus-per-task` (RIDGE 1.0 asked for `--ntasks`), capped by `max-threads` for clusters with smaller nodes.
+- Failed jobs are resubmitted with more memory; other jobs go on meanwhile.
+- SLURM output of failed jobs kept in `<work_dir>/logs/slurm/`.
+- Tested in CI on a real SLURM cluster (`.github/workflows/tests.yml`). See `docs/slurm.md`.
+
 ### Core scripts
 - `vcf2abc.py`: `np.in1d` (removed in numpy 2.4) replaced by `np.isin`, which gives the same result.

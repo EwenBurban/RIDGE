@@ -1,0 +1,71 @@
+# Run the mini dataset through a real SLURM cluster set up on the runner,
+# with the RIDGE slurm profile and Apptainer, and compare with the V1.0 reference.
+name: Tests
+
+on:
+  push:
+    branches: [master, v1.1]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  slurm:
+    name: Mini dataset on SLURM
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      WORK_DIR: ${{ github.workspace }}/mini_run
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: eWaterCycle/setup-apptainer@v3
+        with:
+          apptainer-version: "1.6.0"
+
+      - name: Allow unprivileged user namespaces (needed by Apptainer)
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+
+      - name: Build the images
+        run: |
+          mkdir -p containers/build
+          apptainer build --fakeroot containers/build/ridge-python.sif containers/ridge-python.def
+          apptainer build --fakeroot containers/build/ridge-r.sif containers/ridge-r.def
+          printf 'containers:\n  python: %s\n  r: %s\n' \
+            "$PWD/containers/build/ridge-python.sif" "$PWD/containers/build/ridge-r.sif" > containers.yaml
+
+      - uses: koesterlab/setup-slurm-action@v1
+        with:
+          cpus: 2  # 2 sockets x 2 cores: 4 CPUs
+          memory: 14000
+
+      - uses: astral-sh/setup-uv@v10
+
+      - name: Install Snakemake
+        run: |
+          uv venv --python 3.12 .venv
+          uv pip install --python .venv/bin/python snakemake==9.27.2 snakemake-executor-plugin-slurm==2.8.0
+
+      - name: Run the mini dataset through SLURM
+        run: |
+          # RIDGE slurm profile, with the runner's account and memory that fits the runner
+          .venv/bin/python tests/derive_profile.py src/ridge/profiles/slurm ci_profile '
+          jobs: 4
+          max-threads: 4
+          slurm-init-seconds-before-status-checks: 5
+          default-resources: {slurm_account: runner}
+          set-resources:
+            simulationsModelComp: {mem_mb: 3000}
+            estimation_posterior_and_model_weight: {mem_mb: 6000}
+            simulation_locus: {mem_mb: 6000}
+            barrier_detection_current: {mem_mb: 6000}
+          '
+          tests/run_mini.sh "$WORK_DIR" containers.yaml ci_profile
+
+      - name: Compare with the V1.0 reference
+        run: python3 tests/compare_reference.py "$WORK_DIR"
+
+      - name: Logs of the failed steps
+        if: failure()
+        run: |
+          find "$WORK_DIR/logs" -type f -exec tail -n 30 {} + || true
+          sacct --format=JobID,JobName%36,State,ExitCode,Elapsed,ReqMem,MaxRSS || true

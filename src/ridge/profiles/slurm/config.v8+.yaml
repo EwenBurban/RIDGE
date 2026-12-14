@@ -1,0 +1,36 @@
+# RIDGE profile for a cluster managed by SLURM.
+#
+# Each step of the pipeline is submitted as a SLURM job (sbatch); the main
+# process only submits and watches jobs. Run it on the login node (in tmux or
+# screen), or as a job itself with `ridge run --submit`.
+#
+# `ridge cluster-setup` writes your own copy of this file, with your account
+# and partitions. To edit it by hand: lines starting with # are ignored.
+
+executor: slurm
+software-deployment-method: apptainer
+
+jobs: 100              # jobs queued or running at the same time
+max-threads: 32        # CPUs of the largest job: at most the CPUs of one node
+retries: 2             # a failed job is resubmitted twice, with more memory each time
+keep-going: true       # independent jobs go on after a failure
+rerun-incomplete: true
+latency-wait: 60       # seconds to wait for files written on another node
+printshellcmds: true
+show-failed-logs: true
+slurm-logdir: logs/slurm   # SLURM output of failed jobs (successful ones are deleted)
+
+default-resources:
+  runtime: 1440        # minutes (24 h), as in RIDGE 1.0
+  # slurm_account: my_account        # if not set, SLURM uses your default account
+  # slurm_partition: my_partition    # if not set, SLURM uses the default partition
+
+# Per step settings. Memory (mem_mb) and CPUs are set in the workflow, from
+# the values of RIDGE 1.0; change them here when they exceed your nodes.
+# The two random forest steps used a "long" partition in RIDGE 1.0. Example:
+# set-resources:
+#   estimation_posterior_and_model_weight:
+#     slurm_partition: long
+#     mem_mb: 180000
+#   barrier_detection_current:
+#     slurm_partition: long
