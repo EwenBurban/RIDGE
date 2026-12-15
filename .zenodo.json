@@ -1,0 +1,11 @@
+{
+  "title": "RIDGE: detection of barriers to gene flow between two populations",
+  "description": "RIDGE detects the genomic regions that resist gene flow between two populations. It infers their demographic history with approximate Bayesian computation and random forests, averaging 14 demographic × genomic models, then gives each locus a posterior probability and a Bayes factor of being a barrier.",
+  "upload_type": "software",
+  "license": "GPL-3.0-or-later",
+  "creators": [{"name": "Burban, Ewen"}],
+  "keywords": ["gene flow", "speciation", "barrier loci", "approximate Bayesian computation", "random forest", "population genomics"],
+  "related_identifiers": [
+    {"identifier": "10.1111/1755-0998.13944", "relation": "isDescribedBy", "resource_type": "publication-article", "scheme": "doi"}
+  ]
+}

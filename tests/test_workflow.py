@@ -28,6 +28,19 @@ def test_versions_are_the_same():
     assert f'RIDGE_VERSION = "{ridge.__version__}"' in SNAKEFILE
     for definition in (REPO / "containers").glob("*.def"):
         assert f"org.opencontainers.image.version {ridge.__version__}" in definition.read_text()
+    assert f"\nVERSION={ridge.__version__}\n" in (REPO / "install.sh").read_text()
+    assert f"\nversion: {ridge.__version__}\n" in (REPO / "CITATION.cff").read_text()
+    for document in ("README.md", "docs/manual.md", "install.sh"):
+        tags = set(re.findall(r"(?:RIDGE/|-b )v([0-9.]+[0-9])", (REPO / document).read_text()))
+        assert tags == {ridge.__version__}, document
+
+
+def test_conda_and_lock_versions_are_the_same():
+    locked = dict(re.findall(r"^([\w-]+)==([^ ;\n]+)", (REPO / "requirements.lock").read_text(), re.M))
+    conda = dict(re.findall(r"^  - ([\w-]+)=([0-9.]+)$", (REPO / "environment.yml").read_text(), re.M))
+    for conda_name, name in (("snakemake-minimal", "snakemake"), ("typer", "typer"), ("jsonschema", "jsonschema"),
+                             ("snakemake-executor-plugin-slurm",) * 2, ("pyyaml", "pyyaml")):
+        assert f"{locked[name]}.".startswith(f"{conda[conda_name]}."), name
 
 
 def test_modes_and_old_keys_are_the_same():

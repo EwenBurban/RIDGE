@@ -12,7 +12,7 @@ ploidy: 2                     # 1 (haploid) or 2 (diploid)
 
 ########## Analysis ##########
 window_size: 50000            # size of a locus, in bp
-nLoci: 1000                   # loci sampled for the demographic inference
+nLoci: 1000                   # loci sampled for the demographic inference (-1: all, much slower)
 lightMode: False              # True: 4 times fewer simulations (faster, less precise)
 
 ########## Mutation and recombination ##########

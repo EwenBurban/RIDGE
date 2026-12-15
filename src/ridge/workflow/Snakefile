@@ -270,9 +270,13 @@ rule generate_locus_datafile:
         mem_mb=mem_fixed(5000)
     shell:
         """
+        nLoci={nLoci}
+        if [ "$nLoci" = -1 ]; then  # all the windows of ABCstat_locus.txt (one header line)
+            nLoci=$(($(wc -l < {input.abc_data}) - 1))
+        fi
         Rscript {core_path}/generate_locus_datafile.R \
                 rho_map={rec_rate_map} homo_rec={homo_rec} homo_rec_rate={homo_rec_rate} contig_data={contig_file}\
-                Nref={Nref} window_size={window_size} nameA={nameA} nameB={nameB} nLoci={nLoci}\
+                Nref={Nref} window_size={window_size} nameA={nameA} nameB={nameB} nLoci=$nLoci\
                 popfile={popfile} output={output.datafile} ploidy={ploidy} output_bed={output.bed_global} \
                 abc_data={input.abc_data} mu={mu} hetero_theta={hetero_theta} > {log} 2>&1
         """

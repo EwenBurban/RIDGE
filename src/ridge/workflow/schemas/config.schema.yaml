@@ -62,7 +62,7 @@ properties:
     description: Faster but less precise analysis
     type: boolean
   nLoci:
-    description: Number of loci sampled for the global inference
+    description: "Number of loci sampled for the global inference (-1: all of them)"
     type: integer
   window_size:
     description: Size of each locus, in bp

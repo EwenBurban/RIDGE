@@ -43,7 +43,7 @@ def test_v1_0_config_is_valid(mini):
     ({"M_min": 0}, "M_min must be greater than 0"),
     ({"homo_rec_rate": "NA"}, "homo_rec_rate is needed"),
     ({"homo_rec": False}, "rec_rate_map is needed"),
-    ({"nLoci": -1}, "nLoci must be at least 1"),
+    ({"nLoci": 0}, "nLoci must be at least 1, or -1"),
     ({"nLoci": 5000}, "greater than the number of windows (108)"),
     ({"vcf_file": "absent.vcf"}, "vcf_file: no file"),
     ({"nameA": "other"}, "no column 'other', found: cor, cnx"),
@@ -52,6 +52,10 @@ def test_v1_0_config_is_valid(mini):
 def test_wrong_config(mini, changes, message):
     report = check(mini, **changes)
     assert any(message in error for error in report.errors), report.errors
+
+
+def test_all_the_loci(mini):
+    assert check(mini, nLoci=-1).ok
 
 
 def test_scan_mode_does_not_need_prior_bounds(mini):
@@ -149,6 +153,14 @@ def test_new_analysis_from_vcf(mini, tmp_path):
     assert (tmp_path / "new" / "contig_data.txt").read_text() == (mini / "contig_data.txt").read_text()
     with pytest.raises(FileExistsError):
         prepare(tmp_path / "new", None)
+
+
+def test_new_analysis_keeps_contig_data(mini):
+    (mini / "config.yaml").unlink()
+    (mini / "contig_data.txt").write_text("mine")
+    assert prepare(mini, mini / "mini.vcf.gz")[0] == [mini / "config.yaml"]
+    assert load(mini / "config.yaml")["vcf_file"] == "mini.vcf.gz"
+    assert (mini / "contig_data.txt").read_text() == "mine"
 
 
 def test_template_has_every_key_of_the_schema(tmp_path):

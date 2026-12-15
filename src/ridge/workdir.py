@@ -35,8 +35,10 @@ def vcf_contigs(vcf: Path) -> list[tuple[str, int]]:
 
 
 def prepare(directory: Path, vcf: Path | None) -> tuple[list[Path], int]:
-    """Write config.yaml and contig_data.txt. Never overwrites a file."""
+    """Write config.yaml, and contig_data.txt if there is none. Never overwrites a file."""
     directory.mkdir(parents=True, exist_ok=True)
+    if (directory / "config.yaml").exists():
+        raise FileExistsError(17, "File exists", str(directory / "config.yaml"))
     contigs = vcf_contigs(vcf) if vcf else []
     vcf_name = "my_data.vcf.gz"
     if vcf:
@@ -44,12 +46,9 @@ def prepare(directory: Path, vcf: Path | None) -> tuple[list[Path], int]:
         vcf_name = vcf.name if inside else str(vcf.absolute())
     template = (PACKAGE_DIR / "templates" / "config.yaml").read_text(encoding="utf-8")
     files = {directory / "config.yaml": template.replace("__VCF_FILE__", vcf_name)}
-    if contigs:
+    if contigs and not (directory / "contig_data.txt").exists():
         rows = [f"{name}\t{length}\t{index}" for index, (name, length) in enumerate(contigs, start=1)]
         files[directory / "contig_data.txt"] = "\n".join(["contig_name\tcontig_length\tindex", *rows]) + "\n"
-    for path in files:
-        if path.exists():
-            raise FileExistsError(17, "File exists", str(path))
     for path, text in files.items():
         path.write_text(text, encoding="utf-8")
     return list(files), len(contigs)

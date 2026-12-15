@@ -103,8 +103,8 @@ def check_bounds(config, mode, work_dir, report):
 
     if config["homo_rec"] and str(config["homo_rec_rate"]) == "NA":
         report.errors.append("homo_rec_rate is needed when homo_rec is True")
-    if config["nLoci"] < 1:
-        report.errors.append("nLoci must be at least 1")
+    if config["nLoci"] < 1 and config["nLoci"] != -1:
+        report.errors.append("nLoci must be at least 1, or -1 to use all the loci")
 
 
 def check_popfile(path, config, report) -> dict[str, list[str]]:

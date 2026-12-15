@@ -2,6 +2,12 @@
 
 ## 1.1.0 (in progress)
 
+### Installation and documentation
+- `install.sh` installs the `ridge` command, Python, the Python packages (versions of `requirements.lock`) and the images in one directory, without root access. A whole team can share an installation (`--prefix`).
+- `environment.yml`: installation with conda, Apptainer included.
+- The user manual is now `docs/manual.md` (it replaces `user_manual.pdf`, which is still in the tag `v1.0`), updated for the `ridge` command. It explains how to check analyses made with RIDGE 1.0.
+- `CITATION.cff` and `.zenodo.json`: citation of the article, archiving of the releases on Zenodo.
+
 ### Command line
 - New command `ridge`, installed as a Python package (`pyproject.toml`). It replaces `RIDGE.sh` and `config/launch_param.sh`:
   `bash RIDGE.sh config.yaml all` becomes `ridge run config.yaml --mode all`.
@@ -28,9 +34,10 @@
 - One log file per step, in `<work_dir>/logs/`.
 - CPUs and memory declared per step: the random forest steps get the 8 CPUs they use, GNU parallel uses the CPUs given to its step instead of the whole node, and memory requests grow with each retry.
 - An interrupted simulation step no longer leaves files that duplicate simulations when it is restarted.
-- **A step runs again when a config value it uses changes** (`mu`, `Nref`, `window_size`, `nLoci`, prior bounds...). RIDGE 1.0 kept the old results, unless they were deleted by hand.
+- **A step runs again when a config value it uses changes** (`mu`, `Nref`, `window_size`, `nLoci`, prior bounds...). RIDGE 1.0 kept the old results, unless they were deleted by hand. `locus_datafile` (θ and ρ of the simulated loci) was not among the files that the manual said to delete: after a change of `Nref` or `mu` in the same directory, the simulations used the old θ and ρ.
 - `all` after `test` in the same directory simulates everything at full size. RIDGE 1.0 kept the 14 small simulations of the test mode (10 datasets instead of 250) in the analysis.
 - Simulations of a previous run that are not part of the current one are moved to `.ridge/unused_simulations/`, since the R scripts read all those present.
+- `nLoci: -1` (all the loci), described in the manual of RIDGE 1.0, works: it stopped with an error.
 - The scan mode ends with the suggested prior bounds, ready to copy in the config.
 
 ### SLURM

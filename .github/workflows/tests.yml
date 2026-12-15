@@ -1,4 +1,5 @@
 # - Unit tests of the command line and of the workflow (dry-runs).
+# - The two ways to install RIDGE: install.sh and conda.
 # - The mini dataset through a real SLURM cluster set up on the runner, with the
 #   RIDGE slurm profile and Apptainer, compared with the V1.0 reference.
 name: Tests
@@ -24,6 +25,35 @@ jobs:
           uv venv --python ${{ matrix.python }} .venv
           uv pip install --python .venv/bin/python -e ".[dev]"
           .venv/bin/python -m pytest
+
+  install:
+    name: Installation (install.sh)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: As with `curl | bash`, with the source of this commit
+        run: |
+          git archive --prefix=RIDGE/ -o "$RUNNER_TEMP/source.tar.gz" HEAD
+          cd "$RUNNER_TEMP"
+          RIDGE_SOURCE_URL="file://$RUNNER_TEMP/source.tar.gz" bash -s -- --no-images < "$GITHUB_WORKSPACE/install.sh"
+          ~/.local/bin/ridge --version
+      - name: From a copy of the repository, in another directory
+        run: |
+          bash install.sh --no-images --prefix "$RUNNER_TEMP/team"
+          "$RUNNER_TEMP/team/bin/ridge" --version
+
+  conda:
+    name: Installation (conda)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: mamba-org/setup-micromamba@v3
+        with:
+          environment-file: environment.yml
+      - shell: bash -el {0}
+        run: |
+          ridge --version
+          apptainer --version
 
   slurm:
     name: Mini dataset on SLURM

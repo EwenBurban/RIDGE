@@ -106,16 +106,19 @@ def init(
         fail(f"{error.filename} already exists", "Edit it, or choose another directory.")
     for path in written:
         success(f"{path} written")
-    if vcf and not contigs:
+    if (directory / "contig_data.txt") not in written and (directory / "contig_data.txt").exists():
+        typer.echo("  contig_data.txt was already there: kept")
+    elif vcf and not contigs:
         warn("The header of the VCF does not give the length of the contigs: write contig_data.txt yourself")
     elif contigs > 100:
         warn(f"The VCF has {contigs} contigs: remove the smallest ones from contig_data.txt")
-    typer.echo(f"""
-Next steps:
-  1. Add popfile.csv in {directory}: one column of individuals per population, for example
+    popfile = "" if (directory / "popfile.csv").exists() else """, for example
        popA,popB
        ind1,ind4
-       ind2,NA
+       ind2,NA"""
+    typer.echo(f"""
+Next steps:
+  1. popfile.csv in {directory} gives the individuals, one column per population{popfile}
   2. Fill in {directory / 'config.yaml'}
   3. ridge check {directory / 'config.yaml'} --mode scan
   4. ridge run {directory / 'config.yaml'} --mode scan""")

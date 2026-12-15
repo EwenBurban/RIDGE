@@ -1,0 +1,21 @@
+# RIDGE with conda (or mamba, micromamba), from a copy of the repository:
+#   conda env create -f environment.yml && conda activate ridge && ridge install
+# It includes Apptainer, for machines that do not have it. Apptainer installed this way needs
+# user namespaces, which some clusters and distributions disable: if `ridge doctor` says that
+# the images do not run, use the Apptainer of your system (remove it from this file).
+name: ridge
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - python=3.12
+  - snakemake-minimal=9.27.2
+  - snakemake-executor-plugin-slurm=2.8.0
+  - typer=0.29
+  - jsonschema=4.26
+  - pyyaml=6
+  - apptainer=1.6
+  - pip
+  - pip:
+      - .
