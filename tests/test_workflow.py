@@ -31,7 +31,7 @@ def test_versions_are_the_same():
     assert f"\nVERSION={ridge.__version__}\n" in (REPO / "install.sh").read_text()
     assert f"\nversion: {ridge.__version__}\n" in (REPO / "CITATION.cff").read_text()
     for document in ("README.md", "docs/manual.md", "install.sh"):
-        tags = set(re.findall(r"(?:RIDGE/|-b )v([0-9.]+[0-9])", (REPO / document).read_text()))
+        tags = set(re.findall(r"(?:RIDGE/|-b )v([0-9.]+[0-9](?:rc[0-9]+)?)", (REPO / document).read_text()))
         assert tags == {ridge.__version__}, document
 
 

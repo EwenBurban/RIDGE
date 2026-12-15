@@ -23,6 +23,10 @@ Example for version 1.1.0.
 6. On a machine where you are not signed in to ghcr.io, run the installation command of the README, then `ridge doctor`.
 7. Publish the draft release. Zenodo archives it.
 
+## Trial version
+
+To try the real installation before a release, do steps 1 and 4 to 6 with a version such as `1.1.0rc1` (tag `v1.1.0rc1`), from the development branch. Do not publish its draft release: Zenodo would archive it.
+
 ## Images on Zenodo
 
 Zenodo only archives the source code of the release, not the images attached to it. To keep the images with a DOI, upload `ridge-python.sif`, `ridge-r.sif` and their `.sha256` by hand in a new Zenodo record (type *Software*), and link it to the record of the source code (*is supplement to*). For the next versions, use *New version* on this record.
