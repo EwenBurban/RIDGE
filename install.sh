@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install RIDGE (the `ridge` command and its software images), without root access.
 #
-#   curl -LsSf https://raw.githubusercontent.com/EwenBurban/RIDGE/v1.1.0rc1/install.sh | bash
+#   curl -LsSf https://raw.githubusercontent.com/EwenBurban/RIDGE/v1.1.0rc2/install.sh | bash
 # or, from a copy of the repository:
 #   bash install.sh [options]
 #
@@ -9,7 +9,7 @@
 # requirements.lock) and the images. Run it again to repair or update the installation.
 set -euo pipefail
 
-VERSION=1.1.0rc1
+VERSION=1.1.0rc2
 SOURCE_URL="${RIDGE_SOURCE_URL:-https://github.com/EwenBurban/RIDGE/archive/refs/tags/v$VERSION.tar.gz}"
 UV_INSTALLER=https://astral.sh/uv/install.sh
 DEFAULT_PREFIX="${XDG_DATA_HOME:-$HOME/.local/share}/ridge"

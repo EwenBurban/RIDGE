@@ -7,7 +7,7 @@ From: rocker/r-ver:4.6.2
     org.opencontainers.image.title ridge-r
     org.opencontainers.image.source https://github.com/EwenBurban/RIDGE
     org.opencontainers.image.licenses GPL-3.0-or-later
-    org.opencontainers.image.version 1.1.0rc1
+    org.opencontainers.image.version 1.1.0rc2
 
 %environment
     export LC_ALL=C.UTF-8

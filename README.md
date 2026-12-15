@@ -14,7 +14,7 @@ RIDGE needs Linux (x86_64) and [Apptainer](https://apptainer.org) or Singularity
 
 ```bash
 module load apptainer   # on most clusters
-curl -LsSf https://raw.githubusercontent.com/EwenBurban/RIDGE/v1.1.0rc1/install.sh | bash
+curl -LsSf https://raw.githubusercontent.com/EwenBurban/RIDGE/v1.1.0rc2/install.sh | bash
 ridge doctor            # checks the installation
 ```
 
@@ -30,7 +30,7 @@ ridge cluster-setup
 **For a team.** Install RIDGE once in a directory that everyone can read. Each user then adds `<directory>/bin` to their `PATH`.
 
 ```bash
-curl -LsSf https://raw.githubusercontent.com/EwenBurban/RIDGE/v1.1.0rc1/install.sh | bash -s -- --prefix /shared/software/ridge
+curl -LsSf https://raw.githubusercontent.com/EwenBurban/RIDGE/v1.1.0rc2/install.sh | bash -s -- --prefix /shared/software/ridge
 ```
 
 **If the images cannot be downloaded from the cluster.** Download `ridge-python.sif` and `ridge-r.sif` from the [release page](https://github.com/EwenBurban/RIDGE/releases) on another machine, copy them to the cluster, then:
@@ -42,7 +42,7 @@ ridge install --from-dir <directory of the .sif files>
 **With conda**, for example on a machine without Apptainer (it is included):
 
 ```bash
-git clone -b v1.1.0rc1 https://github.com/EwenBurban/RIDGE.git
+git clone -b v1.1.0rc2 https://github.com/EwenBurban/RIDGE.git
 cd RIDGE
 conda env create -f environment.yml
 conda activate ridge

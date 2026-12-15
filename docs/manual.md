@@ -221,7 +221,7 @@ The `example/` folder has a subset of the crow dataset of Poelstra et al. (2014)
 ### Prepare
 
 ```bash
-git clone -b v1.1.0rc1 https://github.com/EwenBurban/RIDGE.git
+git clone -b v1.1.0rc2 https://github.com/EwenBurban/RIDGE.git
 cd RIDGE/example
 tar -xzf test_dataset.vcf.tar.gz      # 600 MB
 ridge init --vcf test_dataset.vcf     # writes config.yaml
