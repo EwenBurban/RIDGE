@@ -15,6 +15,7 @@ import os
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 STATE = Path(os.environ.get("FAKE_SLURM_DIR", "/tmp/fake_slurm"))
@@ -71,11 +72,18 @@ def sbatch(args):
     exit_file = JOBS / f"{job_id}.exit"
     env = dict(os.environ, SLURM_JOB_ID=str(job_id), SLURM_JOBID=str(job_id),
                SLURM_CPUS_PER_TASK=str(options.get("--cpus-per-task", 1)))
+    script = JOBS / f"{job_id}.sh"
+    script.write_text(f"#!/bin/sh\n{wrap}\n")
+    # Like SLURM: the job is over when its script ends, and what it leaves running is killed
+    run = ('setsid sh "$1" & pid=$!; echo $pid > "$3.tmp"; mv "$3.tmp" "$3"; wait $pid; code=$?; '
+           'kill -KILL -- -$pid 2> /dev/null; echo $code > "$2"')
+    pid_file = JOBS / f"{job_id}.pid"
     with open(Path(workdir, output), "w") as log:
-        process = subprocess.Popen(["bash", "-c", 'bash -c "$1"; echo $? > "$2"', "job", wrap, str(exit_file)],
-                                   cwd=workdir, env=env, stdout=log, stderr=subprocess.STDOUT,
-                                   start_new_session=True)
-    record = {"id": job_id, "name": options.get("--job-name"), "pid": process.pid,
+        subprocess.Popen(["bash", "-c", run, "job", str(script), str(exit_file), str(pid_file)],
+                         cwd=workdir, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+    while not pid_file.exists():
+        time.sleep(0.01)
+    record = {"id": job_id, "name": options.get("--job-name"), "pid": int(pid_file.read_text()),
               "options": {k: v for k, v in options.items() if k != "--comment"},
               "rule": options.get("--comment")}
     (JOBS / f"{job_id}.json").write_text(json.dumps(record))
@@ -103,8 +111,7 @@ def sacct(args):
 
 
 def scancel(args):
-    """SIGTERM, then SIGKILL after 30 s (default KillWait of SLURM). The job is over
-    once its processes have ended."""
+    """SIGTERM to all the processes of the job, then SIGKILL after 30 s (default KillWait of SLURM)."""
     for job_id in (a for a in " ".join(args).split() if a.isdigit()):
         record_file = JOBS / f"{job_id}.json"
         if record_file.exists() and job_state(job_id) == "RUNNING":
@@ -112,9 +119,8 @@ def scancel(args):
             try:
                 os.killpg(group, signal.SIGTERM)
             except ProcessLookupError:
-                pass
-            end = (f"for i in $(seq 30); do kill -0 -- -{group} || break; sleep 1; done; "
-                   f"kill -KILL -- -{group}; echo 143 > {JOBS / job_id}.exit")
+                continue
+            end = f"for i in $(seq 30); do kill -0 -- -{group} || exit; sleep 1; done; kill -KILL -- -{group}"
             subprocess.Popen(["bash", "-c", end], start_new_session=True,
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 

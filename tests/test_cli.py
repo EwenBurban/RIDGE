@@ -3,8 +3,10 @@
 import json
 import os
 import pty
+import shlex
 import subprocess
 import sys
+import time
 
 import pytest
 import yaml
@@ -140,6 +142,27 @@ def test_submit(mini, images, fake_slurm):
     assert options["--partition"] == "long" and options["--time"] == "10080"
     assert options["--account"] == "ridge_test" and options["--cpus-per-task"] == "1"
     assert options["--chdir"] == str(mini)
+
+
+def test_scancel_leaves_time_to_cancel_the_jobs(fake_slurm, tmp_path):
+    """At scancel, the main process must be able to finish: it has to cancel its own jobs."""
+    code = ("import signal, time\n"
+            "def stop(*_):\n    time.sleep(1); open('cancelled', 'w'); raise SystemExit\n"
+            "signal.signal(signal.SIGTERM, stop); open('started', 'w'); time.sleep(60)")
+    (tmp_path / "logs").mkdir()
+    submit = slurm.submit_command({}, tmp_path, shlex.join([sys.executable, "-c", code]), None, None)
+    job_id = subprocess.run(submit, capture_output=True, text=True, check=True).stdout.strip()
+
+    def wait_for(name):
+        for _ in range(100):
+            if (tmp_path / name).exists():
+                return True
+            time.sleep(0.1)
+        return False
+
+    assert wait_for("started")
+    subprocess.run(["scancel", job_id], check=True)
+    assert wait_for("cancelled")
 
 
 def test_submit_needs_slurm(mini, images):

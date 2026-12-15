@@ -131,4 +131,6 @@ def submit_command(profile: dict, work_dir: Path, command: str, partition: str |
         options.append(f"--partition={partition}")
     if runtime:
         options.append(f"--time={runtime}")
-    return ["sbatch", "--parsable", *options, f"--wrap={command}"]
+    # exec: SLURM runs the command from a shell script. At scancel, this shell would end at
+    # once, and SLURM would kill Snakemake before it can cancel its jobs.
+    return ["sbatch", "--parsable", *options, f"--wrap=exec {command}"]

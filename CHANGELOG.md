@@ -48,6 +48,7 @@
 - Failed jobs are resubmitted with more memory; other jobs go on meanwhile.
 - SLURM output of failed jobs kept in `<work_dir>/logs/slurm/`.
 - When the main process is stopped (Ctrl-C, `scancel`, time limit), its running jobs are cancelled and the directory is unlocked.
+  Fixed after 1.1.0rc1: with `--submit`, `scancel` left the jobs running and the directory locked.
 - CI test on a real SLURM cluster (`.github/workflows/tests.yml`). See `docs/slurm.md`.
 
 ### Core scripts
