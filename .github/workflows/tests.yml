@@ -20,7 +20,7 @@ jobs:
         python: ["3.11", "3.12", "3.14"]
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2
       - run: |
           uv venv --python ${{ matrix.python }} .venv
           uv pip install --python .venv/bin/python -e ".[dev]"
@@ -82,7 +82,7 @@ jobs:
           cpus: 2  # 2 sockets x 2 cores: 4 CPUs
           memory: 14000
 
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2
 
       - name: Install RIDGE
         run: |
