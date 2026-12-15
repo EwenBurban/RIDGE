@@ -61,6 +61,13 @@ jobs:
     timeout-minutes: 90
     env:
       WORK_DIR: ${{ github.workspace }}/mini_run
+    services:
+      mysql:  # database of the SLURM accounting; setup-slurm-action expects it on port 8888
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports: ["8888:3306"]
+        options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=3
     steps:
       - uses: actions/checkout@v7
 
