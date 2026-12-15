@@ -1,0 +1,41 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ridge-abc"  # "ridge" is the name of another package on PyPI
+dynamic = ["version"]
+description = "RIDGE: detection of barriers to gene flow between two populations with ABC random forests"
+readme = "README.md"
+license = "GPL-3.0-or-later"
+authors = [{ name = "Ewen Burban" }]
+requires-python = ">=3.11"
+dependencies = [
+    "snakemake>=9.27,<10",
+    "snakemake-executor-plugin-slurm>=2.8,<3",
+    "typer>=0.15",
+    "jsonschema>=4.18",
+    "pyyaml>=6",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+ridge = "ridge.cli:app"
+
+[project.urls]
+Repository = "https://github.com/EwenBurban/RIDGE"
+Article = "https://doi.org/10.1101/2023.09.16.558049"
+
+[tool.hatch.version]
+path = "src/ridge/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ridge"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "containers/*.def", "docs", "tests", "example/*.txt", "example/*.csv"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

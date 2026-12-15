@@ -1,0 +1,34 @@
+# Configuration of a RIDGE analysis.
+# Check it with `ridge check config.yaml`, then start with `ridge run config.yaml --mode scan`.
+# File names are relative to the directory of this file; absolute paths are accepted.
+
+########## Input files ##########
+vcf_file: __VCF_FILE__      # biallelic SNPs of the two populations (.vcf or .vcf.gz)
+contig_data: contig_data.txt  # tab-separated columns: contig_name, contig_length, index
+popfile: popfile.csv          # one column of individuals per population; fill the shorter one with NA
+nameA: popA                   # columns of the popfile
+nameB: popB
+ploidy: 2                     # 1 (haploid) or 2 (diploid)
+
+########## Analysis ##########
+window_size: 50000            # size of a locus, in bp
+nLoci: 1000                   # loci sampled for the demographic inference
+lightMode: False              # True: 4 times fewer simulations (faster, less precise)
+
+########## Mutation and recombination ##########
+mu: 3e-9                      # mutation rate, per bp per generation
+homo_rec: True                # True: same recombination rate everywhere (homo_rec_rate)
+homo_rec_rate: 3e-8           # per bp per generation
+rec_rate_map: NA              # if homo_rec is False: tab-separated columns chr, start, end, r
+hetero_theta: False           # True: theta of each locus from its own diversity instead of mu
+
+########## Prior bounds ##########
+# Run the "scan" mode first: it suggests values for these five bounds.
+# Nref:
+# N_min:                      # population sizes, in individuals
+# N_max:
+# Tsplit_min:                 # time of split, in generations
+# Tsplit_max:
+M_min: 0.1                    # migration rate (4.Nref.m)
+M_max: 50
+Pbarrier_max: 0.2             # maximum proportion of the genome under barrier

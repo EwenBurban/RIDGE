@@ -2,6 +2,16 @@
 
 ## 1.1.0 (in progress)
 
+### Command line
+- New command `ridge`, installed as a Python package (`pyproject.toml`). It replaces `RIDGE.sh` and `config/launch_param.sh`:
+  `bash RIDGE.sh config.yaml all` becomes `ridge run config.yaml --mode all`.
+- `ridge install` gets the images, `ridge doctor` checks the installation, `ridge cluster-setup` writes the SLURM profile.
+- `ridge init` prepares a new analysis (config, `contig_data.txt` from the header of the VCF).
+- `ridge check` finds the problems of the config and of the input files before the analysis starts, among them some that gave wrong results silently (empty cells in the popfile, individuals absent from the VCF, contig names with `-` or `:`). `ridge run` does it too.
+- `ridge run`: `--dry-run`, `--submit` (main process as a SLURM job), links to input files outside the work directory.
+- `ridge clean` removes the simulations of a finished analysis, `ridge unlock` unlocks a directory after a crash.
+- `template/RIDGE_template.yaml` is replaced by the config written by `ridge init`.
+
 ### Containers
 - Images are built by GitHub Actions and published on ghcr.io: users no longer build them (no sudo, no Sylabs token).
 - 4 images merged into 2: `ridge-python` (replaces `python.sif` and `scrm_py.sif`) and `ridge-r` (replaces `R.sif` and `R_visual.sif`).
@@ -13,12 +23,15 @@
 - Snakemake 9 (was 7.7). The pipeline moved to `src/ridge/workflow/Snakefile`, the scripts to `src/ridge/workflow/scripts/`.
 - Containers are declared per rule (`container:`) and run by Snakemake itself (`--software-deployment-method apptainer`), instead of `singularity exec` written in each command.
 - The config is checked before anything runs (`schemas/config.schema.yaml`), with a clear message for a missing or wrong value.
-- Config keys no longer needed: `config_yaml`, `container_path`, `work_dir` (default: the directory RIDGE runs in). A V1.0 config still works: these keys are ignored with a warning.
+- Config keys no longer needed: `config_yaml`, `container_path`, `work_dir` (default: the directory of the config file). A V1.0 config still works: `work_dir` is used, the other two are ignored with a warning.
 - New defaults: `rec_rate_map: NA`, `homo_rec_rate: NA`, `hetero_theta: False`, `M_min: 0.1`, `M_max: 50`, `Pbarrier_max: 0.2`. The `scan` mode no longer needs the prior bounds.
-- Changing a prior bound now reruns the simulations automatically: no need to delete `modelComp/` by hand.
 - One log file per step, in `<work_dir>/logs/`.
 - CPUs and memory declared per step: the random forest steps get the 8 CPUs they use, GNU parallel uses the CPUs given to its step instead of the whole node, and memory requests grow with each retry.
 - An interrupted simulation step no longer leaves files that duplicate simulations when it is restarted.
+- **A step runs again when a config value it uses changes** (`mu`, `Nref`, `window_size`, `nLoci`, prior bounds...). RIDGE 1.0 kept the old results, unless they were deleted by hand.
+- `all` after `test` in the same directory simulates everything at full size. RIDGE 1.0 kept the 14 small simulations of the test mode (10 datasets instead of 250) in the analysis.
+- Simulations of a previous run that are not part of the current one are moved to `.ridge/unused_simulations/`, since the R scripts read all those present.
+- The scan mode ends with the suggested prior bounds, ready to copy in the config.
 
 ### SLURM
 - Jobs are submitted with the Snakemake SLURM executor plugin (`profiles/slurm`), instead of `--cluster "sbatch ..."` and `cluster.json` (removed).
@@ -26,7 +39,8 @@
 - CPUs are requested as `--cpus-per-task` (RIDGE 1.0 asked for `--ntasks`), capped by `max-threads` for clusters with smaller nodes.
 - Failed jobs are resubmitted with more memory; other jobs go on meanwhile.
 - SLURM output of failed jobs kept in `<work_dir>/logs/slurm/`.
-- Tested in CI on a real SLURM cluster (`.github/workflows/tests.yml`). See `docs/slurm.md`.
+- When the main process is stopped (Ctrl-C, `scancel`, time limit), its running jobs are cancelled and the directory is unlocked.
+- CI test on a real SLURM cluster (`.github/workflows/tests.yml`). See `docs/slurm.md`.
 
 ### Core scripts
 - `vcf2abc.py`: `np.in1d` (removed in numpy 2.4) replaced by `np.isin`, which gives the same result.

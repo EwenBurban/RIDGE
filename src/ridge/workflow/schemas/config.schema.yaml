@@ -25,7 +25,7 @@ properties:
     enum: [scan, prior, test, all, all_no_vis]
     default: all
   work_dir:
-    description: "Work directory (default: the directory RIDGE is started in)"
+    description: "Work directory (default: the directory of the config file)"
     type: string
   containers:
     description: Apptainer images (oras:// address or local .sif file)

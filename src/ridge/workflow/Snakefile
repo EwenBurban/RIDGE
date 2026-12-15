@@ -7,6 +7,9 @@
 
 import os
 import re
+import shutil
+import signal
+import threading
 
 from snakemake.logging import logger
 from snakemake.utils import min_version, validate
@@ -126,6 +129,32 @@ wildcard_constraints:
 # Steps run by the main process itself (no container, no SLURM job)
 localrules: all, write_prior_bounds
 
+def settings(*names):
+    """Config values used by a rule, declared in its params: Snakemake runs the rule
+    again when one of them changes. (It does not track the other variables of a shell
+    command.) Values are kept with their names, since Snakemake compares them unordered."""
+    return {name: globals()[name] for name in names}
+
+
+def set_aside_unused_simulations():
+    """The R scripts read every directory of modelComp. Move away those that are not
+    part of this run (left by a run with more iterations, maybe with other priors)."""
+    if mode not in ('test', 'all', 'all_no_vis'):
+        return
+    sim_dir = os.path.join(timeStamp, "modelComp")
+    unused_dir = os.path.join(timeStamp, ".ridge", "unused_simulations")
+    used = {f"{model}_{i}" for model in MODELS_COMP for i in ITERATIONS_MODEL_COMP}
+    found = os.listdir(sim_dir) if os.path.isdir(sim_dir) else []
+    unused = [name for name in found if name not in used]
+    for name in unused:
+        shutil.rmtree(os.path.join(unused_dir, name), ignore_errors=True)
+        os.makedirs(unused_dir, exist_ok=True)
+        shutil.move(os.path.join(sim_dir, name), os.path.join(unused_dir, name))
+    if unused:
+        logger.warning(f"{len(unused)} simulation directories of a previous run are not used "
+                       f"by this one: moved to {unused_dir}")
+
+
 ########################## Resources ##########################
 # Memory in MB. Values of the V1.0 cluster.json, multiplied by the attempt
 # number: a job killed for lack of memory is retried with more (--retries).
@@ -150,13 +179,38 @@ def mem_fixed(mb):
 
 ########################## Messages ##########################
 
+def stop_and_unlock(signum, frame):
+    """Ctrl-C, scancel or time limit of the main process: cancel the running jobs, and
+    unlock the directory after 10 s.
+
+    SLURM kills the main process 30 s after SIGTERM. On this signal, Snakemake would wait
+    for the end of its jobs; on Ctrl-C it cancels them, but only unlocks the directory
+    after its next query to SLURM, up to 3 minutes later."""
+    timer = threading.Timer(10, workflow.persistence.unlock)
+    timer.daemon = True
+    timer.start()
+    raise KeyboardInterrupt
+
+
 onstart:
     for key, why in deprecated_found.items():
         logger.warning(f"Config key '{key}' is no longer used and is ignored: {why}.")
     logger.info(f"RIDGE {RIDGE_VERSION}, mode '{mode}', work directory {timeStamp}")
+    set_aside_unused_simulations()
+    signal.signal(signal.SIGINT, stop_and_unlock)
+    signal.signal(signal.SIGTERM, stop_and_unlock)
 
 onsuccess:
     logger.info(f"RIDGE finished. Results are in {timeStamp}")
+    if mode == 'scan':
+        with open(os.path.join(timeStamp, "prior_bound_suggestion.txt")) as handle:
+            bounds = [line.split() for line in handle][1:]
+        if any(value == 'NA' for _, value in bounds):
+            logger.warning("No prior bound could be suggested: the contigs of contig_data have no "
+                           "window with at least 3 SNPs in the VCF.")
+        else:
+            lines = "\n".join(f"{key.replace('N_ref', 'Nref')}: {int(float(value))}" for key, value in bounds)
+            logger.info(f"Suggested prior bounds, to adapt and add to the config:\n{lines}")
 
 onerror:
     logger.error(f"RIDGE stopped on an error. The log of each step is in {timeStamp}/logs/")
@@ -186,6 +240,8 @@ rule generate_segmentation:
         bed_full_locus = '{timeStamp}/genome_segmentation.txt'
     log:
         '{timeStamp}/logs/generate_segmentation.log'
+    params:
+        settings('window_size')
     container: R_IMAGE
     resources:
         mem_mb=mem_fixed(5000)
@@ -200,12 +256,15 @@ rule generate_locus_datafile:
     input:
         contig_file = contig_file,
         popfile = popfile,
+        rec_rate_map = [] if homo_rec else rec_rate_map,
         abc_data='{timeStamp}/ABCstat_locus.txt'
     output:
         datafile = '{timeStamp}/locus_datafile',
         bed_global='{timeStamp}/bed_global_dataset.txt'
     log:
         '{timeStamp}/logs/generate_locus_datafile.log'
+    params:
+        settings('window_size', 'nLoci', 'nameA', 'nameB', 'ploidy', 'mu', 'Nref', 'homo_rec', 'homo_rec_rate', 'hetero_theta')
     container: R_IMAGE
     resources:
         mem_mb=mem_fixed(5000)
@@ -227,6 +286,8 @@ rule generate_abc_stat_global:
         '{timeStamp}/ABCstat_global.txt'
     log:
         '{timeStamp}/logs/generate_abc_stat_global.log'
+    params:
+        settings('nameA', 'nameB', 'ploidy')
     container: PYTHON_IMAGE
     resources:
         mem_mb=mem_vcf
@@ -246,6 +307,8 @@ rule generate_abc_stat_locus:
         '{timeStamp}/ABCstat_locus.txt'
     log:
         '{timeStamp}/logs/generate_abc_stat_locus.log'
+    params:
+        settings('nameA', 'nameB', 'ploidy')
     container: PYTHON_IMAGE
     resources:
         mem_mb=mem_vcf
@@ -263,6 +326,8 @@ rule generate_suggestion:
         '{timeStamp}/prior_bound_suggestion.txt'
     log:
         '{timeStamp}/logs/generate_suggestion.log'
+    params:
+        settings('mu')
     container: R_IMAGE
     resources:
         mem_mb=mem_fixed(5000)
@@ -284,6 +349,8 @@ rule simulationsModelComp:
         "{timeStamp}/modelComp/{model}_{i}/ABCstat_global.txt",
     log:
         "{timeStamp}/logs/simulationsModelComp/{model}_{i}.log"
+    params:
+        settings('nmultilocus')
     container: PYTHON_IMAGE
     threads: 4
     resources:
@@ -319,6 +386,8 @@ rule estimation_posterior_and_model_weight:
         "{timeStamp}/sim_posterior/ABCstat_global.txt"
     log:
         "{timeStamp}/logs/estimation_posterior_and_model_weight.log"
+    params:
+        settings('ntree', 'nPosterior_locus')
     container: R_IMAGE
     threads: nCPU_R
     resources:
@@ -339,6 +408,8 @@ rule gof_prior:
         "{timeStamp}/gof_prior.txt"
     log:
         "{timeStamp}/logs/gof_prior.log"
+    params:
+        settings('nPosterior_locus')
     container: R_IMAGE
     resources:
         mem_mb=mem_fixed(5000)
@@ -358,6 +429,8 @@ rule gof_posterior:
         "{timeStamp}/gof_posterior.txt"
     log:
         "{timeStamp}/logs/gof_posterior.log"
+    params:
+        settings('nPosterior_locus')
     container: R_IMAGE
     resources:
         mem_mb=mem_fixed(5000)
@@ -380,6 +453,8 @@ rule simulation_locus:
         "{timeStamp}/sim_locus/priorfile_locus.txt"
     log:
         "{timeStamp}/logs/simulation_locus.log"
+    params:
+        settings('Nref')
     container: PYTHON_IMAGE
     threads: 50
     resources:
@@ -413,6 +488,8 @@ rule barrier_detection_current:
         '{timeStamp}/barrier_proportion_and_ratio.txt'
     log:
         "{timeStamp}/logs/barrier_detection_current.log"
+    params:
+        settings('ntree')
     container: R_IMAGE
     threads: nCPU_R
     resources:
@@ -470,6 +547,8 @@ rule plot_posterior:
         '{timeStamp}/visual_posterior.pdf'
     log:
         "{timeStamp}/logs/plot_posterior.log"
+    params:
+        settings('Nref')
     container: R_IMAGE
     resources:
         mem_mb=mem_fixed(5000)

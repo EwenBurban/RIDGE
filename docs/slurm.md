@@ -14,15 +14,21 @@ With the `slurm` profile, every step of the pipeline is submitted as a SLURM job
 ridge cluster-setup
 ```
 
-It asks for your SLURM account and partitions and writes your profile. To write it by hand, copy `src/ridge/profiles/slurm/config.v8+.yaml`, then set at least:
+It lists the partitions and your accounts, asks which ones to use, and writes your profile in `~/.config/ridge/profiles/slurm/config.v8+.yaml`. The requests are adapted to the largest node of the chosen partitions: number of CPUs (`max-threads`), memory (never above 95 % of that of the node) and time limit. You can edit this file afterwards:
 
 ```yaml
+max-threads: 50               # at most the number of CPUs of one node
 default-resources:
   runtime: 1440               # minutes
-  slurm_account: my_account   # optional: SLURM default account otherwise
-  slurm_partition: my_partition
-max-threads: 32               # at most the number of CPUs of one node
+  slurm_account: my_account
+  slurm_partition: fast
+set-resources:
+  estimation_posterior_and_model_weight:
+    slurm_partition: long     # e.g. a partition with a longer time limit
+    mem_mb: min(30000 * threads * attempt, 243200)
 ```
+
+Without questions, for example in an installation script: `ridge cluster-setup --yes --account my_account --partition fast --long-partition long`.
 
 ## Start an analysis
 
@@ -30,16 +36,23 @@ On the login node, in a `tmux` or `screen` session so that it survives the end o
 
 ```bash
 module load apptainer
-ridge run config.yaml --mode all --profile slurm
+ridge run config.yaml --mode all --dry-run   # number of jobs of each step
+ridge run config.yaml --mode all
 ```
 
-If your cluster does not allow long processes on the login node, submit the main process as a job itself (1 CPU, little memory, as long as the whole analysis):
+Once `ridge cluster-setup` has been run, the `slurm` profile is the default one. Before that, RIDGE asks you to choose (`--profile slurm` or `--profile local`), so that an analysis never starts on the login node by mistake.
+
+If your cluster does not allow long processes on the login node, submit the main process as a job itself (1 CPU, 4 GB):
 
 ```bash
-ridge run config.yaml --mode all --profile slurm --submit
+ridge run config.yaml --mode all --submit
 ```
 
-To resume after an interruption (end of the main job, failed step, node failure), start the same command again: finished steps are not run again, interrupted ones are restarted.
+This job must last as long as the whole analysis. It uses the partition for the longest jobs, for 7 days or the limit of this partition; change it with `--submit-partition` and `--submit-time` (in minutes).
+
+To stop the analysis, stop the main process: Ctrl-C on the login node, or `scancel` with the number of its job. It cancels the jobs that are running and unlocks the directory.
+
+To resume after an interruption (end of the main job, failed step, node failure), start the same command again: finished steps are not run again, interrupted ones are restarted. If RIDGE was killed, it may say that the directory is locked: check with `squeue` that no RIDGE main process is still running, then run `ridge unlock config.yaml`.
 
 ## Resources of each step
 
@@ -53,18 +66,8 @@ To resume after an interruption (end of the main job, failed step, node failure)
 | other steps | 1 each | 1 | 5 GB |
 
 - CPUs are capped by `max-threads` of the profile; the memory of a step that depends on its CPUs is computed after this cap.
-- A failed job is resubmitted (`retries: 2`) with 2, then 3 times its memory.
-- Values come from RIDGE 1.0. When a request is above what your nodes offer (SLURM then refuses the job: *Requested node configuration is not available*), lower it in your profile:
-
-```yaml
-set-resources:
-  estimation_posterior_and_model_weight:
-    mem_mb: 180000
-    slurm_partition: long   # e.g. a partition with a longer time limit
-  barrier_detection_current:
-    mem_mb: 180000
-    slurm_partition: long
-```
+- A failed job is resubmitted (`retries: 2`) with 2, then 3 times its memory, up to the limit written by `ridge cluster-setup`.
+- Values come from RIDGE 1.0. If SLURM refuses a job (*Requested node configuration is not available*), lower its `mem_mb` under `set-resources` in your profile.
 
 ## Logs
 

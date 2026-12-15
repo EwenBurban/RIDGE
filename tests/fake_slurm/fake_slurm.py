@@ -20,7 +20,9 @@ from pathlib import Path
 STATE = Path(os.environ.get("FAKE_SLURM_DIR", "/tmp/fake_slurm"))
 JOBS = STATE / "jobs"
 ACCOUNT = "ridge_test"
-PARTITIONS = ["fast", "long"]
+# One line per node, as written by sinfo --Node: partition (* = default), CPUs, memory (MB), time limit
+NODES = [("fast*", 28, 128000, "1-00:00:00"), ("fast*", 54, 256000, "1-00:00:00"),
+         ("long", 54, 256000, "30-00:00:00")]
 VALUE_OPTIONS = {"--job-name", "--output", "--comment", "-A", "--account", "-p", "--partition",
                  "-t", "--time", "--mem", "--mem-per-cpu", "-D", "--chdir", "-C", "--qos",
                  "--clusters"}
@@ -101,13 +103,20 @@ def sacct(args):
 
 
 def scancel(args):
-    for job_id in (a for a in args if a.isdigit()):
+    """SIGTERM, then SIGKILL after 30 s (default KillWait of SLURM). The job is over
+    once its processes have ended."""
+    for job_id in (a for a in " ".join(args).split() if a.isdigit()):
         record_file = JOBS / f"{job_id}.json"
-        if record_file.exists():
+        if record_file.exists() and job_state(job_id) == "RUNNING":
+            group = json.loads(record_file.read_text())["pid"]
             try:
-                os.killpg(json.loads(record_file.read_text())["pid"], signal.SIGTERM)
+                os.killpg(group, signal.SIGTERM)
             except ProcessLookupError:
                 pass
+            end = (f"for i in $(seq 30); do kill -0 -- -{group} || break; sleep 1; done; "
+                   f"kill -KILL -- -{group}; echo 143 > {JOBS / job_id}.exit")
+            subprocess.Popen(["bash", "-c", end], start_new_session=True,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def srun(args):
@@ -130,8 +139,14 @@ def main():
     elif command in ("sacctmgr", "sshare"):
         print(ACCOUNT)
     elif command == "sinfo":
-        print("PARTITION\n" + "\n".join(p + ("*" if i == 0 else "") for i, p in enumerate(PARTITIONS)))
-    elif command in ("squeue", "scontrol"):
+        if any(arg.startswith("--format=%P|%c|%m|%l") for arg in args):  # ridge cluster-setup
+            print("\n".join("|".join(str(value) for value in node) for node in NODES))
+        else:  # Snakemake
+            print("PARTITION\n" + "\n".join(dict.fromkeys(node[0] for node in NODES)))
+    elif command == "squeue":
+        jobs = [record_file.stem for record_file in sorted(JOBS.glob("*.json"))]
+        print("\n".join(job_id for job_id in jobs if job_state(job_id) == "RUNNING"))
+    elif command == "scontrol":
         pass
     else:
         sys.exit(f"fake_slurm: unknown command {command}")

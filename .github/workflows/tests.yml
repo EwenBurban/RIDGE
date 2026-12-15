@@ -1,5 +1,6 @@
-# Run the mini dataset through a real SLURM cluster set up on the runner,
-# with the RIDGE slurm profile and Apptainer, and compare with the V1.0 reference.
+# - Unit tests of the command line and of the workflow (dry-runs).
+# - The mini dataset through a real SLURM cluster set up on the runner, with the
+#   RIDGE slurm profile and Apptainer, compared with the V1.0 reference.
 name: Tests
 
 on:
@@ -9,6 +10,21 @@ on:
   workflow_dispatch:
 
 jobs:
+  unit:
+    name: Unit tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.14"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      - run: |
+          uv venv --python ${{ matrix.python }} .venv
+          uv pip install --python .venv/bin/python -e ".[dev]"
+          .venv/bin/python -m pytest
+
   slurm:
     name: Mini dataset on SLURM
     runs-on: ubuntu-24.04
@@ -30,8 +46,6 @@ jobs:
           mkdir -p containers/build
           apptainer build --fakeroot containers/build/ridge-python.sif containers/ridge-python.def
           apptainer build --fakeroot containers/build/ridge-r.sif containers/ridge-r.def
-          printf 'containers:\n  python: %s\n  r: %s\n' \
-            "$PWD/containers/build/ridge-python.sif" "$PWD/containers/build/ridge-r.sif" > containers.yaml
 
       - uses: koesterlab/setup-slurm-action@v1
         with:
@@ -40,26 +54,32 @@ jobs:
 
       - uses: astral-sh/setup-uv@v10
 
-      - name: Install Snakemake
+      - name: Install RIDGE
         run: |
           uv venv --python 3.12 .venv
-          uv pip install --python .venv/bin/python snakemake==9.27.2 snakemake-executor-plugin-slurm==2.8.0
-
-      - name: Run the mini dataset through SLURM
-        run: |
-          # RIDGE slurm profile, with the runner's account and memory that fits the runner
-          .venv/bin/python tests/derive_profile.py src/ridge/profiles/slurm ci_profile '
+          uv pip install --python .venv/bin/python -e .
+          .venv/bin/ridge install --from-dir containers/build
+          .venv/bin/ridge cluster-setup --yes --account runner
+          profile=~/.config/ridge/profiles/slurm
+          cat $profile/config.v8+.yaml
+          .venv/bin/ridge doctor
+          # Smaller jobs than those of a real analysis, so that several run at the same time
+          .venv/bin/python tests/derive_profile.py $profile $profile '
           jobs: 4
-          max-threads: 4
+          max-threads: 2
           slurm-init-seconds-before-status-checks: 5
-          default-resources: {slurm_account: runner}
           set-resources:
             simulationsModelComp: {mem_mb: 3000}
             estimation_posterior_and_model_weight: {mem_mb: 6000}
             simulation_locus: {mem_mb: 6000}
             barrier_detection_current: {mem_mb: 6000}
           '
-          tests/run_mini.sh "$WORK_DIR" containers.yaml ci_profile
+
+      - name: Cancel the main job during the simulations
+        run: tests/cancel_main_job.sh "$RUNNER_TEMP/cancel"
+
+      - name: Run the mini dataset through SLURM
+        run: tests/run_mini.sh "$WORK_DIR" --profile slurm
 
       - name: Compare with the V1.0 reference
         run: python3 tests/compare_reference.py "$WORK_DIR"
