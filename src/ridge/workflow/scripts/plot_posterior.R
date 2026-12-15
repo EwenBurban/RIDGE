@@ -95,11 +95,11 @@ Na_beta_plot=plot_distr(Na_post_dist,Na_prior_dist,param='Na_beta')
 ### generate M_curr and M_anc plot
 ### Because m distribution is affected by a Pbarrier, it reacreate first a distribution from m value and Pbarrier 
 n=100
-M_cur_post_dist=as.vector(apply(data,1,function(vv,...){rbinom(n,size=1,prob=vv['PbarrierM_current']) * vv['M_current'] * 4* Nref}))
-M_anc_post_dist=as.vector(apply(data,1,function(vv,...){rbinom(n,size=1,prob=vv['PbarrierM_ancestral']) * vv['M_ancestral'] * 4* Nref}))
+M_cur_post_dist=as.vector(apply(data,1,function(vv,...){rbinom(n,size=1,prob=1-vv['PbarrierM_current']) * vv['M_current'] * 4* Nref}))
+M_anc_post_dist=as.vector(apply(data,1,function(vv,...){rbinom(n,size=1,prob=1-vv['PbarrierM_ancestral']) * vv['M_ancestral'] * 4* Nref}))
 
-M_cur_prior_dist=as.vector(apply(prior_data,1,function(vv,...){rbinom(n,size=1,prob=vv['PbarrierM_current']) * vv['M_current'] * 4* Nref}))
-M_anc_prior_dist=as.vector(apply(prior_data,1,function(vv,...){rbinom(n,size=1,prob=vv['PbarrierM_ancestral']) * vv['M_ancestral'] * 4* Nref}))
+M_cur_prior_dist=as.vector(apply(prior_data,1,function(vv,...){rbinom(n,size=1,prob=1-vv['PbarrierM_current']) * vv['M_current'] * 4* Nref}))
+M_anc_prior_dist=as.vector(apply(prior_data,1,function(vv,...){rbinom(n,size=1,prob=1-vv['PbarrierM_ancestral']) * vv['M_ancestral'] * 4* Nref}))
 
 M_cur_Q_plot=plot_distr(M_cur_post_dist,M_cur_prior_dist,param='M_cur_Q')
 M_anc_Q_plot=plot_distr(M_anc_post_dist,M_anc_prior_dist,param='M_anc_Q')

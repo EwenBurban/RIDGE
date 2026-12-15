@@ -51,3 +51,4 @@
 
 ### Core scripts
 - `vcf2abc.py`: `np.in1d` (removed in numpy 2.4) replaced by `np.isin`, which gives the same result.
+- `plot_posterior.R`: in the panels `M_cur_Q` and `M_anc_Q` of `visual_posterior.pdf`, a locus kept its migration with probability Q (proportion of barriers) instead of 1-Q, so that migration looked almost absent. Only these two panels change, no other result.
