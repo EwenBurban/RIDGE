@@ -4,17 +4,37 @@ import importlib.metadata
 import os
 import platform
 import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 from typing import Annotated, Optional
 
 import typer
+from typer.core import TyperGroup
 
 from ridge import __version__, checks, images, launch, settings, slurm, workdir
 from ridge.config import PACKAGE_DIR, ConfigError, Mode, load, suggested_bounds, work_dir_of
 
+
+class GroupWithLogo(TyperGroup):
+    """Shows the logo first, whatever the command, and before the help."""
+
+    def parse_args(self, ctx, args):
+        if args[:1] != ["--version"]:
+            show_logo()
+        return super().parse_args(ctx, args)
+
+
+def show_logo():
+    """Only in a terminal wide enough: not in files, pipes and logs."""
+    logo = (PACKAGE_DIR / "logo.txt").read_text(encoding="utf-8")
+    if sys.stdout.isatty() and shutil.get_terminal_size().columns >= max(map(len, logo.splitlines())):
+        typer.echo(logo)
+
+
 app = typer.Typer(
+    cls=GroupWithLogo,
     no_args_is_help=True,
     add_completion=False,
     rich_markup_mode="rich",
@@ -193,8 +213,6 @@ def run(
         submit_main_process(config_path, work_dir, mode_name, profile_dir, jobs, submit_partition, submit_time,
                             overwrite, extra)
         return
-    if not dry_run:
-        typer.echo((PACKAGE_DIR / "logo.txt").read_text(encoding="utf-8"))
     work_dir.mkdir(parents=True, exist_ok=True)
     launch.replace_process(launch.snakemake_command(
         config, config_path.resolve(), work_dir, mode_name, profile_dir, found, jobs, dry_run, extra=extra))

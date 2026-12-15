@@ -12,6 +12,7 @@
 - New command `ridge`, installed as a Python package (`pyproject.toml`). It replaces `RIDGE.sh` and `config/launch_param.sh`:
   `bash RIDGE.sh config.yaml all` becomes `ridge run config.yaml --mode all`.
 - `ridge install` gets the images, `ridge doctor` checks the installation, `ridge cluster-setup` writes the SLURM profile.
+- The logo is shown by every command, in a terminal.
 - `ridge init` prepares a new analysis (config, `contig_data.txt` from the header of the VCF).
 - `ridge check` finds the problems of the config and of the input files before the analysis starts, among them some that gave wrong results silently (empty cells in the popfile, individuals absent from the VCF, contig names with `-` or `:`). `ridge run` does it too.
 - `ridge run`: `--dry-run`, `--submit` (main process as a SLURM job), links to input files outside the work directory.

@@ -1,6 +1,8 @@
 """Commands of `ridge`, with Snakemake in dry-run."""
 
 import json
+import os
+import pty
 import subprocess
 import sys
 
@@ -142,3 +144,26 @@ def test_submit(mini, images, fake_slurm):
 
 def test_submit_needs_slurm(mini, images):
     assert "--profile slurm" in ridge("run", mini / "config.yaml", "--submit", code=1)
+
+
+@pytest.mark.parametrize("args, columns, shown", [
+    ([], 100, True), (["--help"], 100, True), (["run", "--help"], 100, True), (["check", "absent.yaml"], 100, True),
+    (["--version"], 100, False), (["--help"], 40, False)])
+def test_logo_in_a_terminal(args, columns, shown):
+    terminal, process_side = pty.openpty()
+    with subprocess.Popen([sys.executable, "-m", "ridge", *args], stdout=process_side, stderr=process_side,
+                          env={**os.environ, "COLUMNS": str(columns)}):
+        os.close(process_side)
+        output = b""
+        try:
+            while part := os.read(terminal, 4096):
+                output += part
+        except OSError:  # the terminal is closed at the end of the process
+            pass
+    os.close(terminal)
+    assert output.decode().count("▐░█▀▀▀▀█░█▀▀") == shown
+
+
+def test_no_logo_in_a_file():
+    result = subprocess.run([sys.executable, "-m", "ridge", "--help"], capture_output=True, text=True)
+    assert "Usage" in result.stdout and "░" not in result.stdout
