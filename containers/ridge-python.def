@@ -8,7 +8,7 @@ From: python:3.13.18-slim-trixie
     org.opencontainers.image.title ridge-python
     org.opencontainers.image.source https://github.com/EwenBurban/RIDGE
     org.opencontainers.image.licenses GPL-3.0-or-later
-    org.opencontainers.image.version 1.1.0rc2
+    org.opencontainers.image.version 1.1.0rc3
 
 %environment
     export LC_ALL=C.UTF-8
