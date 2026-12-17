@@ -117,6 +117,8 @@ Chr3	36413819	3
 - `contig_length`: length in bp.
 - `index`: number of the contig in the recombination map.
 
+A contig shorter than `window_size` is used entirely, as a single shorter locus. `ridge check` and `ridge run` show a warning with the number of these contigs. Like the last locus of each contig, they are simulated with the length `window_size`. Remove them from this file to leave them out.
+
 ### Recombination rate
 
 Either a constant rate (`homo_rec: True`, with the rate in `homo_rec_rate`), or a recombination map (`homo_rec: False`, with the file name in `rec_rate_map`). The map is separated by tabs:
@@ -212,7 +214,7 @@ Quality of the analysis:
 | `variable_importance_barrier.txt` | Importance of each summary statistic in this random forest |
 | `class_error_data.txt` | Errors of this random forest according to the number of SNPs of the locus |
 
-Intermediate files: `genome_segmentation.txt` (bounds of the loci), `ABCstat_locus.txt` (summary statistics of each locus; those with fewer than 3 SNPs are left out), `prior_bound_suggestion.txt`, `locus_datafile` and `bed_global_dataset.txt` (the `nLoci` sampled loci: values for the simulations, and positions), `ABCstat_global.txt` (average statistics of these loci), `modelComp/`, `sim_posterior/` and `sim_locus/` (simulations), `logs/` (one log per step).
+Intermediate files: `genome_segmentation.txt` (bounds of the loci), `ABCstat_locus.txt` (summary statistics of each locus; those with fewer than 3 SNPs, or without any genotype in the two populations, are left out), `prior_bound_suggestion.txt`, `locus_datafile` and `bed_global_dataset.txt` (the `nLoci` sampled loci: values for the simulations, and positions), `ABCstat_global.txt` (average statistics of these loci), `modelComp/`, `sim_posterior/` and `sim_locus/` (simulations), `logs/` (one log per step).
 
 ## Example
 

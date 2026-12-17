@@ -177,6 +177,12 @@ def check_contigs(path, config, report) -> dict[str, dict]:
         size = config["window_size"]
         windows = sum(-(-contig["length"] // size) for contig in contigs.values())
         report.notes.append(f"{len(contigs)} contigs, {windows} windows of {size} bp")
+        short = [f"{name} ({contig['length']} bp)" for name, contig in contigs.items() if contig["length"] < size]
+        if short:
+            report.warnings.append(
+                f"contig_data: {len(short)} of {len(contigs)} contigs are shorter than window_size ({size} bp): "
+                f"{some(short)}. Each is used entirely, as a single shorter locus, but is simulated with the "
+                "length window_size. To leave them out, remove them from contig_data.")
         if config["nLoci"] > windows:
             report.errors.append(f"nLoci ({config['nLoci']}) is greater than the number of windows ({windows})")
     return contigs

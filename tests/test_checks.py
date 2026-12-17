@@ -169,3 +169,9 @@ def test_template_has_every_key_of_the_schema(tmp_path):
     text = (tmp_path / "config.yaml").read_text()
     for key in yaml.safe_load(SCHEMA_FILE.read_text())["properties"]:
         assert f"{key}:" in text or key in ("mode", "work_dir", "containers"), key
+
+
+def test_contigs_shorter_than_a_window(mini):
+    assert not any("shorter than window_size" in warning for warning in check(mini).warnings)
+    report = check(mini, window_size=10_000_000, nLoci=-1)
+    assert report.ok and any("2 of 2 contigs are shorter than window_size" in w for w in report.warnings)

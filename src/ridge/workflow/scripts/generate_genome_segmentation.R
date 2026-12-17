@@ -27,7 +27,7 @@ dna_window = function(start,end,size,step=NULL){
 	b=vector()
 
 	# control the length between start and end point. If length is < to window size, it keep the entierity of the regions in one window.
-	if(pos + size -1 > end){print(paste0('little chr of ',end));return(data.frame('start'=1,'end'=end))}
+	if(pos + size -1 > end){return(list(cbind('start'=1,'end'=end)))}
 
 	# generate bounds of window by iterative process
 	while(pos + size -1 <= end){
@@ -58,6 +58,12 @@ for (i in 1:nrow(contig_data)){
 	sel_win = do.call(rbind,win_seq)
 	sel_win = cbind(rep(contig_name,nrow(sel_win)),sel_win)
 	sel_win_list[[i]] = sel_win
+}
+short = contig_data$contig_length < window_size
+if(any(short)){
+	print(paste0('WARNING: ',sum(short),' of ',nrow(contig_data),' contigs are shorter than window_size (',args['window_size'],
+				 ' bp): each is used entirely, as a single shorter window'))
+	print(contig_data[short,c('contig_name','contig_length')],row.names=F)
 }
 ## produce the final result and store it in {output} file.
 

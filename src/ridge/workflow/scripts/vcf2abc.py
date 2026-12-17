@@ -43,6 +43,7 @@ def get_outlier(vec,method='supp'):
 
 ### process data ###
 chr_stat_list = []
+no_genotype = [] # windows with enough sites, but no genotype in any individual of the two populations
 for contig in set(bed['chr']):
     sel_snp = np.where(data['variants/CHROM'] == contig)
     pos = data['variants/POS'][sel_snp]
@@ -54,7 +55,9 @@ for contig in set(bed['chr']):
         sfs_nsites = len(sel_snp_sfs)
         sub_pos=pos[np.where(np.logical_and(pos>=window[0],pos<=window[1])==True)[0]]
 
-        if sfs_nsites >= min_sites:
+        if sfs_nsites >= min_sites and acA[sel_snp_sfs].sum() + acB[sel_snp_sfs].sum() == 0:
+            no_genotype.append('{}:{}-{}'.format(contig,window[0],window[1]))
+        elif sfs_nsites >= min_sites:
             piA_tmp = allel.sequence_diversity(sub_pos,acA[sel_snp_sfs],start=window[0],stop=window[1])
             piB_tmp= allel.sequence_diversity(sub_pos,acB[sel_snp_sfs],start=window[0],stop=window[1])
             thetaA_tmp = allel.watterson_theta(sub_pos,acA[sel_snp_sfs],start=window[0],stop=window[1])
@@ -102,6 +105,8 @@ for contig in set(bed['chr']):
     chr_stat_list.append(contig_stat)
     print('conting {} done'.format(contig))
 
+if no_genotype:
+    print('Warning: {} windows without any genotype in the two populations are rejected: {}'.format(len(no_genotype),', '.join(no_genotype)))
 
 locus_stat = pd.concat(chr_stat_list,axis=0)
 locus_stat.set_index('dataset',inplace=True)

@@ -112,6 +112,11 @@ jobs:
             barrier_detection_current: {mem_mb: 6000}
           '
 
+      - name: Scripts of the workflow in the images
+        run: |
+          uv pip install --python .venv/bin/python pytest
+          .venv/bin/python -m pytest -rs tests/test_scripts.py
+
       - name: Cancel the main job during the simulations
         run: tests/cancel_main_job.sh "$RUNNER_TEMP/cancel"
 
